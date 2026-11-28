@@ -60,6 +60,41 @@ In short:
 - **Benchmarking**: measure ClientHello fingerprint and golden-comparison
   latency at p50/p95/p99.
 
+## Real-Chrome capture harness
+
+Every golden capture above was generated with curl-impersonate. This package
+also ships the harness that captures **real Chrome** instead: a local
+recording server on 127.0.0.1 (TLS 1.3 + HTTP/2, RSA-2048 throwaway
+certificate — ECDSA fails against real Chrome on current Node/OpenSSL)
+behind a byte-transparent recording relay, with headless Chrome driven
+against it under hermetic flags (fresh profile, DNS mapped to the loopback
+capture hostname with everything else NOTFOUND, background networking
+disabled, TLS key log and netlog enabled).
+
+One capture run produces a versioned, self-describing `recording.jsonl`
+(every relayed chunk as direction + monotonic/wall timestamps + length +
+hex, the decoded HTTP/2 SETTINGS and ordered request headers, keylog lines)
+plus a `capture.manifest.json` provenance manifest (Chrome version and
+exact flags, platform, Node version, capture date, server certificate
+details, sha256 of both raw byte streams and every output file). Run it
+locally with:
+
+```sh
+node tools/capture/capture-cli.mjs <chrome-binary> <output-dir>
+```
+
+or import `runCapture` / `startCaptureHarness` from
+`tools/capture/run-capture.js` (tool import path, not part of the public
+package API). Requirements and limits:
+
+- **A local Chrome binary is required** for a real capture; the harness is
+  never run in CI. Tests exercise it with a fake TLS/H2 client instead, and
+  the real-Chrome suite is env-gated (`CAPTURE_LIVE_CHROME=1`) and skips
+  cleanly when the binary or the env var is absent.
+- **Recording only, for now**: normalization into order-invariant,
+  GREASE-masked conformance fixtures and the fixture writer come later —
+  the recordings produced here are their input.
+
 ## Public API
 
 ```ts
