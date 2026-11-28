@@ -159,6 +159,9 @@ export class CaptureServer {
                 if (index >= 0) this.firstRequestWaiters.splice(index, 1);
                 reject(new Error(`capture server saw no request within ${timeoutMs}ms`));
             }, timeoutMs);
+            // A lost race must not keep the process alive: the run's hard
+            // deadline is enforced by the harness's own timer.
+            timer.unref();
             const wake = (): void => {
                 clearTimeout(timer);
                 resolve();

@@ -13,7 +13,7 @@
 import { describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveChromeBinary } from "../../tools/capture/launch-chrome.js";
 import { runCapture } from "../../tools/capture/run-capture.js";
@@ -23,7 +23,11 @@ const LIVE_ENABLED = process.env["CAPTURE_LIVE_CHROME"] === "1";
 /** The resolved binary, or null when none exists — the suite skips cleanly. */
 function discoverChromeBinary(): string | null {
     try {
-        return resolveChromeBinary({ overridePath: process.env["CAPTURE_CHROME_BIN"], pathExists: existsSync });
+        return resolveChromeBinary({
+            overridePath: process.env["CAPTURE_CHROME_BIN"],
+            homeDir: homedir(),
+            pathExists: existsSync,
+        });
     } catch {
         return null;
     }

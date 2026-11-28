@@ -136,7 +136,7 @@ export class CaptureRecorder {
     ): void {
         // HTTP/2 SETTINGS values are uint32 on the wire; Node decodes
         // ENABLE_PUSH as boolean, so normalize it back to 0/1 (Chrome sends
-        // id 2 = 0 — the plan's H2 settings cells include it).
+        // id 2 = 0).
         const entries: H2SettingEntry[] = [];
         for (const [id, value] of Object.entries(settings)) {
             if (typeof value === "number") entries.push([id, value]);

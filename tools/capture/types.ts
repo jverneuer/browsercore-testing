@@ -1,5 +1,5 @@
 /**
- * Recording format for real-Chrome traffic captures (subset C1).
+ * Recording format for real-Chrome traffic captures.
  *
  * A capture is a JSONL file (`recording.jsonl`): the first line is a
  * self-describing {@link RecordingHeaderEvent}, every following line is one
@@ -7,10 +7,10 @@
  * events; everything else (H2 SETTINGS, H2 header order, TLS keylog lines)
  * is recorded server-side as the local TLS/HTTP/2 server decodes it.
  *
- * The sibling `capture.manifest.json` carries the provenance a later fixture
- * manifest needs: Chrome version + exact flags when a browser was used,
- * platform, Node version, capture date, the server certificate details and
- * the sha256 of every raw stream and output file.
+ * The sibling `capture.manifest.json` carries the provenance fixture
+ * manifests are built from: Chrome version + exact flags when a browser was
+ * used, platform, Node version, capture date, the server certificate
+ * details and the sha256 of every raw stream and output file.
  */
 
 /** Bumped on any incompatible change to the JSONL event or manifest shape. */
@@ -197,7 +197,8 @@ export const COMPLETED_CAPTURE_OUTCOME: CaptureOutcome = { kind: "completed" };
 
 /**
  * Provenance manifest written next to `recording.jsonl` as
- * `capture.manifest.json` — the metadata the plan's provenance manifest needs.
+ * `capture.manifest.json` — the metadata downstream fixture manifests are
+ * built from.
  */
 export interface CaptureManifest {
     readonly formatVersion: typeof RECORDING_FORMAT_VERSION;

@@ -49,8 +49,8 @@ A run ends in one of three ways, recorded in the manifest's `outcome` field
 
 | `outcome.kind` | When the run ends this way | Recording |
 | --- | --- | --- |
-| `completed` | Chrome exited cleanly on its own (the `--dump-dom` / `--timeout` flow, exit code 0), or the first request arrived and the grace period passed before the deadline | complete |
-| `chrome-exited` | the Chrome process ended on its own before the run completed — a non-zero `exitCode`, or terminated by a `signal` (both fields carried on the outcome) | partial |
+| `completed` | Chrome exited cleanly on its own with traffic captured (the `--dump-dom` / `--timeout` flow, exit code 0), or the first request arrived and the grace period passed before the deadline | complete |
+| `chrome-exited` | the Chrome process ended on its own before the run completed — a non-zero `exitCode`, termination by a `signal`, or a clean exit 0 with no captured connection (all carried on the outcome) | partial |
 | `deadline` | the hard deadline (`killAfterMs`) fired and the harness SIGTERM/SIGKILLed the browser | partial |
 
 A partial recording keeps everything captured up to that point —
@@ -68,6 +68,10 @@ Full capture (needs a local Chrome binary; nothing else is downloaded):
 node tools/capture/capture-cli.mjs <chrome-binary> <output-dir>
 ```
 
+The CLI prints the summary JSON — including the manifest's `outcome` — and
+exits non-zero on a partial run (`outcome.kind` other than `completed`);
+the recording and manifest are written either way.
+
 Programmatic use (tools are plain ESM modules — import them by path, e.g.
 `import { runCapture } from "../tools/capture/run-capture.js"` from a test;
 they are deliberately **not** re-exported from the package entry):
@@ -82,7 +86,8 @@ env-gated exactly like the other live suites and skips cleanly without it:
 
 ```sh
 CAPTURE_LIVE_CHROME=1 npx vitest run tests/capture/live-chrome.test.ts
-# optional binary override (defaults to the platform's installed Chrome):
+# optional binary override (defaults to the platform's installed Chrome;
+# a leading ~/ expands against the home directory):
 CAPTURE_CHROME_BIN=/path/to/chrome CAPTURE_LIVE_CHROME=1 npx vitest run tests/capture/live-chrome.test.ts
 ```
 

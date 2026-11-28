@@ -31,6 +31,7 @@ if (chromePath === undefined || outputDir === undefined) {
             JSON.stringify(
                 {
                     outputDir: output.outputDir,
+                    outcome: output.outcome,
                     chromeVersion: output.manifest.chrome.version,
                     connections: output.manifest.totals.connections,
                     h2Requests: output.manifest.totals.h2Requests,
@@ -44,6 +45,8 @@ if (chromePath === undefined || outputDir === undefined) {
                 2,
             ),
         );
+        // A partial run (deadline, Chrome exit before traffic) fails the CLI.
+        if (output.outcome.kind !== "completed") process.exitCode = 1;
     } catch (err) {
         console.error(err instanceof Error ? err.message : String(err));
         process.exitCode = 1;

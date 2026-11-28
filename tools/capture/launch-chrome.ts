@@ -3,14 +3,14 @@
  *
  * Builds the fixed hermetic flag set (fresh profile, DNS-mapped capture
  * hostname, background traffic disabled, keylog + netlog files) and spawns
- * the binary. The flag set follows the verified feasibility study: every flag
- * below was exercised against real Chrome, including the `--timeout` flag
- * that makes Chrome-for-Testing builds exit after the dump (background GCM
- * otherwise keeps them alive) and the `MAP * ~NOTFOUND` resolver rule that
- * keeps Google background services from polluting the capture.
+ * the binary. The flag set keeps the run hermetic and self-terminating:
+ * `--timeout` makes Chrome-for-Testing builds exit after the dump
+ * (background GCM otherwise keeps them alive) and `MAP * ~NOTFOUND` keeps
+ * Google background services from polluting the capture.
  */
 
 import { spawn, type ChildProcess } from "node:child_process";
+import { join } from "node:path";
 import { CaptureError } from "./errors.js";
 
 export interface ChromeFlagOptions {
@@ -161,23 +161,32 @@ export const CHROME_CANDIDATES: readonly string[] = [
 export interface ChromeBinaryResolution {
     /** `CAPTURE_CHROME_BIN` value, when set. */
     readonly overridePath?: string | undefined;
+    /** Home directory a leading `~/` in the override expands against. */
+    readonly homeDir?: string | undefined;
     /** Existence probe, injected so the resolution does no I/O itself. */
     readonly pathExists: (path: string) => boolean;
 }
 
+/** Expand a leading `~/` against the given home directory (no home: literal). */
+function expandTilde(path: string, homeDir: string | undefined): string {
+    if (homeDir !== undefined && path.startsWith("~/")) return join(homeDir, path.slice(2));
+    return path;
+}
+
 /**
  * Resolve the Chrome binary: the `CAPTURE_CHROME_BIN` override when it
- * exists, otherwise the first existing standard install location
- * (`CHROME_CANDIDATES`). Pure — the existence probe is injected. Raises
- * `chrome-binary-not-found` when the override does not exist or no standard
- * location does.
+ * exists (a leading `~/` expands against `homeDir`), otherwise the first
+ * existing standard install location (`CHROME_CANDIDATES`). Pure — the
+ * existence probe is injected. Raises `chrome-binary-not-found` when the
+ * override does not exist or no standard location does.
  */
 export function resolveChromeBinary(options: ChromeBinaryResolution): string {
     if (options.overridePath !== undefined) {
-        if (options.pathExists(options.overridePath)) return options.overridePath;
+        const overridePath = expandTilde(options.overridePath, options.homeDir);
+        if (options.pathExists(overridePath)) return overridePath;
         throw new CaptureError(
             "chrome-binary-not-found",
-            `CAPTURE_CHROME_BIN=${options.overridePath} does not exist`,
+            `CAPTURE_CHROME_BIN=${overridePath} does not exist`,
         );
     }
     const candidate = CHROME_CANDIDATES.find((path) => options.pathExists(path));

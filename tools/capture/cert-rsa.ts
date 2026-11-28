@@ -43,7 +43,7 @@ export interface RsaCertOptions {
     readonly commonName?: string;
     /** Leaf validity window in days (default 1 — capture certs are throwaway). */
     readonly validityDays?: number;
-    /** RSA modulus length (default 2048 — the Chrome-verified posture). */
+    /** RSA modulus length (default 2048 — the posture Chrome accepts). */
     readonly modulusLength?: number;
 }
 

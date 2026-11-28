@@ -96,7 +96,10 @@ const SIGTERM_GRACE_MS = 2000;
 
 function delay(ms: number): Promise<void> {
     return new Promise((resolve) => {
-        setTimeout(resolve, ms);
+        // Completion-race timers must never keep a Node process alive on
+        // their own — the run's liveness comes from the relay, the server
+        // and the Chrome child.
+        setTimeout(resolve, ms).unref();
     });
 }
 
@@ -254,17 +257,19 @@ type CompletionRace =
 const NEVER: Promise<CompletionRace> = new Promise(() => {});
 
 /**
- * The manifest outcome for an observed completion: a clean self-exit
- * (`--dump-dom` / `--timeout` flow) or the first request + grace is a
- * complete run; a non-zero exit code, a signal, or the deadline marks the
+ * The manifest outcome for an observed completion: the first request + grace
+ * is a complete run, and a clean self-exit (`--dump-dom` / `--timeout`
+ * flow) is complete only when the browser actually captured traffic — an
+ * exit 0 with nothing recorded ended by Chrome's exit before any
+ * connection. A non-zero exit code, a signal, or the deadline marks the
  * recording partial (the recorded data is kept).
  */
-function captureOutcomeOf(race: CompletionRace): CaptureOutcome {
+function captureOutcomeOf(race: CompletionRace, hasCapturedTraffic: () => boolean): CaptureOutcome {
     switch (race.kind) {
         case "requestSeen":
             return COMPLETED_CAPTURE_OUTCOME;
         case "exit":
-            return race.exit.exitCode === 0 && race.exit.signal === null
+            return race.exit.exitCode === 0 && race.exit.signal === null && hasCapturedTraffic()
                 ? COMPLETED_CAPTURE_OUTCOME
                 : { kind: "chrome-exited", exitCode: race.exit.exitCode, signal: race.exit.signal };
         case "deadline":
@@ -286,6 +291,7 @@ async function waitForCaptureCompletion(
     exit: Promise<ChromeExit>,
     spawnError: Promise<CaptureError>,
     waitForFirstRequest: (timeoutMs: number) => Promise<void>,
+    hasCapturedTraffic: () => boolean,
     killAfterMs: number,
     requestGraceMs: number,
 ): Promise<CaptureOutcome> {
@@ -300,7 +306,7 @@ async function waitForCaptureCompletion(
             .catch((): Promise<CompletionRace> => NEVER),
         delay(killAfterMs).then((): CompletionRace => ({ kind: "deadline" })),
     ]);
-    const outcome = captureOutcomeOf(race);
+    const outcome = captureOutcomeOf(race, hasCapturedTraffic);
 
     if (isChildAlive(child)) {
         child.kill("SIGTERM");
@@ -351,6 +357,10 @@ export async function runCapture(options: RunCaptureOptions): Promise<CaptureOut
             launched.exit,
             launched.spawnError,
             (timeoutMs) => harness.server.waitForFirstRequest(timeoutMs),
+            // Traffic, not the closed-connection counter: a connection is
+            // only counted once it closes, so an open one still counts as
+            // captured here.
+            () => harness.recorder.firstClientToServerBytes() !== null,
             options.killAfterMs ?? DEFAULT_KILL_AFTER_MS,
             options.requestGraceMs ?? DEFAULT_REQUEST_GRACE_MS,
         );
