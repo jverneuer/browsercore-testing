@@ -1,5 +1,5 @@
 {
-    "source": "curl-impersonate",
+    "source": "synthetic-fixture",
     "profile": "firefox-128",
     "protocol": "tls",
     "record": "client_hello",

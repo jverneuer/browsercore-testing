@@ -5,10 +5,12 @@ packet-capture comparison (docs/TEST-SUITE.md, Categories 2, 3, 6, 14).
 
 ## Provenance (verified 2026-11-28)
 
-Every `.meta.json` in this tree carries `"source": "curl-impersonate"` (checked:
-all 12 of 12 files). The bytes behind them come from curl-impersonate /
-curl_cffi runs — **none of the content in this directory was recorded from a
-real browser**. What is actually on disk (file count and byte sizes verified):
+All 12 `.meta.json` files in this tree carry a truthful per-file `source`
+(checked: 10 say `"curl-impersonate"`, the 2 fixture metas say
+`"synthetic-fixture"`). Everything here descends from curl-impersonate /
+curl_cffi runs or is a hand-authored fixture — **none of the content in this
+directory was recorded from a real browser**. What is actually on disk (file
+count and byte sizes verified):
 
 - `chrome-131/`, `firefox-133/`, `safari-17/` — recorded 2026-08-04 by the
   automated curl_cffi probe of the `tls.peet.ws` oracle (see
@@ -18,12 +20,10 @@ real browser**. What is actually on disk (file count and byte sizes verified):
   oracle ground truth; byte-identical to `chrome-131/http2/settings.bin`
   (verified with `cmp`).
 - `chrome-140/tls/client_hello.bin` and `firefox-128/tls/client_hello.bin` —
-  **synthetic test fixtures, not captures**: 96 bytes each with 2 cipher
-  suites, no GREASE, and sequential `client_random` (`00010203…` /
-  `80818283…`); they differ only in the masked 32-byte random (verified with
-  `cmp -l`). Their `.meta.json` still says `curl-impersonate` — that field is
-  uniform boilerplate here, not a per-file attestation. See
-  DIVERGENCE_REPORT.md §2.2.
+  **synthetic test fixtures, not captures** (`source: "synthetic-fixture"`):
+  96 bytes each with 2 cipher suites, no GREASE, and sequential
+  `client_random` (`00010203…` / `80818283…`); they differ only in the masked
+  32-byte random (verified with `cmp -l`). See DIVERGENCE_REPORT.md §2.2.
 - `test-malformed/`, `test-no-extensions/`, `test-wrong-type/` — synthetic
   malformed inputs (5 / 52 / 9 bytes) driving the golden-comparison failure
   paths; fixtures, not captures.

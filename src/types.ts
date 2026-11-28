@@ -137,7 +137,13 @@ export interface RandomizedField {
 
 /** Metadata describing a stored golden capture (sidecar to its `.bin`). */
 export interface CaptureMeta {
-    readonly source: "curl-impersonate" | "real-browser";
+    /**
+     * Who authored the bytes: "curl-impersonate" for wire captures generated
+     * by an impersonation target, "synthetic-fixture" for hand-authored test
+     * bytes (the chrome-140 / firefox-128 96-byte ClientHello stubs — never
+     * captured from any wire), "real-browser" for genuine browser captures.
+     */
+    readonly source: "curl-impersonate" | "real-browser" | "synthetic-fixture";
     readonly profile: ProfileId;
     readonly protocol: CaptureProtocol;
     readonly record: "client_hello" | "settings" | "headers" | "server_hello";

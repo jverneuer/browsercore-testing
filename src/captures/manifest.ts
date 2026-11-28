@@ -43,7 +43,7 @@ export const captures: readonly CaptureEntry[] = [
     entry(
         "chrome-140/tls/client_hello.bin",
         {
-            source: "curl-impersonate",
+            source: "synthetic-fixture",
             profile: id("chrome-140"),
             protocol: "tls",
             record: "client_hello",
@@ -77,7 +77,7 @@ export const captures: readonly CaptureEntry[] = [
     entry(
         "firefox-128/tls/client_hello.bin",
         {
-            source: "curl-impersonate",
+            source: "synthetic-fixture",
             profile: id("firefox-128"),
             protocol: "tls",
             record: "client_hello",
