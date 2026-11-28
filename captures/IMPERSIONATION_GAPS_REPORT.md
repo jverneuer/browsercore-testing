@@ -149,20 +149,20 @@ This matrix maps every major signal category to (a) whether curl-impersonate cov
 | 2 | TLS | Extension order | **Yes** (pinned) | **Yes** | Version-specific; see §4. |
 | 3 | TLS | supported_groups / key_share order | **Yes** (pinned) | **Yes** | |
 | 4 | TLS | signature_algorithms order | **Yes** (pinned) | **Yes** | |
-| 5 | TLS | GREASE rotation (per-connection randomization) | **No** (static) | **No** | Known gap in both; high-value fix. |
+| 5 | TLS | GREASE rotation (per-connection randomization) | **No** (static) | **Yes** | All five GREASE slots drawn per connection (tls handshake-driver) — see the erratum below. |
 | 6 | TLS | ALPN | **Yes** (h2 / http1.1) | **Yes** | |
 | 7 | TLS | supported_versions | **Yes** | **Yes** | |
-| 8 | TLS | ECH (encrypted_client_hello) | **Partial** | **No** | Not in our profiles yet. |
-| 9 | TLS | Post-quantum hybrid key share (X25519Kyber768) | **Partial** (newer only) | **No** | Not in chrome-140 profile. |
+| 8 | TLS | ECH (encrypted_client_hello) | **Partial** | **Partial** | ECH GREASE (extension 65037) emitted per connection; no real ECH — see the erratum below. |
+| 9 | TLS | Post-quantum hybrid key share (X25519Kyber768) | **Partial** (newer only) | **Yes** | chrome-140 shares X25519MLKEM768 (the Kyber draft's ML-KEM successor), 1216-byte entry — see the erratum below. |
 | 10 | TLS | compress_certificate (CertComp) | **Yes** (Chrome) | **Yes** | |
 | 11 | TLS | ALPS (Application-Layer Protocol Settings) | **Yes** (Chrome) | **Yes** | Emitted for chrome-131+ targets (extension 17613 in the chrome-140 extensionOrder) — see the erratum below. |
 | 12 | TLS | Session resumption / 0-RTT behavior | **Partial** | **No** | NewSessionTicket is parsed and a resumption PSK derived + stored, but no ClientHello ever offers `pre_shared_key` — see the erratum below. |
 | 13 | HTTP/2 | SETTINGS values + order | **Yes** | **Yes** | Verified by our `settings.bin` golden. |
-| 14 | HTTP/2 | Initial connection WINDOW_UPDATE | **Yes** (15663105) | **Unverified** | Should be tested against golden. |
+| 14 | HTTP/2 | Initial connection WINDOW_UPDATE | **Yes** (15663105) | **Yes** | Asserted against the oracle increment by tests/e2e/emission-h2-prelude.test.ts. |
 | 15 | HTTP/2 | Pseudo-header order (`:method :authority :scheme :path`) | **Yes** | **Yes** | |
 | 16 | HTTP/2 | Header-name order + casing | **Yes** (profile-driven) | **Yes** | |
 | 17 | HTTP/2 | sec-ch-ua Client Hints + order | **Yes** (profile-driven) | **Yes** | |
-| 18 | HTTP/2 | Stream priority (single-request weight/dependency) | **Yes** | **Unverified** | |
+| 18 | HTTP/2 | Stream priority (single-request weight/dependency) | **Yes** | **Yes** | HEADERS priority block (flags 0x25, weight 256, exclusive) asserted against the oracle. |
 | 19 | HTTP/2 | Full PRIORITY dependency tree (multi-resource) | **Partial** | **No** | Our lib is request-oriented; full tree unlikely to be needed. |
 | 20 | HTTP/2 | Padding on HEADERS frames | **Profile-driven** | **Unverified** | Should be checked against a real-browser capture. |
 | 21 | HTTP/2 | Subsequent WINDOW_UPDATEs / PRIORITY_UPDATEs | **Partial** | **Partial** | |
@@ -202,11 +202,34 @@ This matrix maps every major signal category to (a) whether curl-impersonate cov
 >   installed `@browsercore/*` dist plus this repo's `src/` and `tests/`).
 >   Neither PSK resumption nor 0-RTT is ever offered on the wire. Corrected
 >   to **No**.
+> - **Row 9** originally claimed **No** — "Not in chrome-140 profile." That is
+>   false. `@browsercore/profiles` 0.2.6 pins `keyShareGroups:
+>   ["X25519MLKEM768", "x25519"]` for chrome-140 (`dist/profiles/chrome.js`),
+>   `@browsercore/tls` 0.4.17 emits the 1216-byte ML-KEM-768 share
+>   (`dist/connection/key-exchange.js`), and the E2E suite asserts the oracle
+>   key_share shape (GREASE, X25519MLKEM768 1216B, x25519 32B;
+>   `tests/e2e/emission-clienthello.test.ts`). The row's X25519Kyber768 name
+>   is the Kyber draft this report was written under; the stack implements its
+>   FIPS-203 ML-KEM successor. Corrected to **Yes**.
+> - **Additional cells corrected the same day, verified the same way.**
+>   Row 5 (GREASE rotation) said our stack does not randomize per connection;
+>   the handshake driver draws all five GREASE sentinels per connection from
+>   `crypto.randomBytes` (tls `dist/connection/handshake-driver.js`, the
+>   chrome-140 profile sets `grease: true`, and the emission suite asserts the
+>   per-slot sentinels) — corrected to **Yes**. Row 8 (ECH) said "not in our
+>   profiles yet"; extension 65037 is in the chrome-140 `extensionOrder` and
+>   the builder emits a per-connection ECH GREASE body (tls
+>   `dist/handshake/client-hello.js`, `encodeEchGrease`) — corrected to
+>   **Partial** (GREASE only, matching curl-impersonate's semantics; no real
+>   ECH). Rows 14 and 18 said "Unverified"; `tests/e2e/emission-h2-prelude.test.ts`
+>   asserts the 15663105 connection WINDOW_UPDATE increment and the HEADERS
+>   priority block (flags 0x25, weight 256, exclusive) against the chrome-131
+>   oracle — corrected to **Yes**.
 
 **Coverage summary:**
 - curl-impersonate covers **1–4, 6–7, 10, 13–18, 21–22, 26–28** well for pinned targets.
 - curl-impersonate **clearly does not** cover **5, 24–25, 29–31**.
-- Our stack matches curl-impersonate on the TLS + basic-H2 cells it is strong on; we share its GREASE, ECH, PQ, and TCP gaps, and may not emit GREASE SETTINGS (#23) or HEADERS padding (#20). ALPS (#11) is emitted for chrome-131+ targets (see the erratum under the table).
+- Our stack matches curl-impersonate on the TLS + basic-H2 cells it is strong on; we share its ECH and TCP gaps, and may not emit GREASE SETTINGS (#23) or HEADERS padding (#20). Where the 2026-08-04 report understated us, the erratum under the table documents the corrections: ALPS (#11) is emitted for chrome-131+ targets, GREASE (#5) rotates per connection, the post-quantum X25519MLKEM768 key share (#9) is in the chrome-140 profile, and the connection WINDOW_UPDATE (#14) and single-request priority (#18) shapes are oracle-asserted.
 
 ---
 
@@ -290,7 +313,7 @@ These are the byte-level and behavioral fields most likely to diverge between a 
 
 ### 5.1 What to test (high value)
 
-1. **GREASE rotation.** This is the single most-documented giveaway that a ClientHello is from an impersonator, not a browser [12][13][14]. Test our ClientHello against repeated real-browser captures and verify we randomize GREASE per connection in the same categories Chrome does (ciphers, extensions, groups, key_share, sigalgs, and — for very new Chrome — SETTINGS).
+1. **GREASE rotation.** This is the single most-documented giveaway that a ClientHello is from an impersonator, not a browser [12][13][14]. Our stack does rotate: the tls handshake driver draws all five GREASE slots per connection and the emission suite pins the per-slot sentinels (see the §3 erratum). Remaining: capture repeated real-browser ClientHellos and compare the sentinel distribution and slot categories against ours (ciphers, extensions, groups, key_share, and — for very new Chrome — SETTINGS).
 
 2. **JA4 parity against current Chrome/Firefox.** Not just JA3 — JA4 is what modern detectors use [4][5]. Validate our pinned profiles against <https://tls.peet.ws/api/all> or a local JA4 calculator; track drift.
 
@@ -302,7 +325,7 @@ These are the byte-level and behavioral fields most likely to diverge between a 
 
 6. **HTTP/2 HEADERS padding.** Verify whether our frames carry the `PADDED` flag with the same distribution as the target browser; this is a known H2 fingerprint signal [32].
 
-7. **Post-quantum hybrid key share.** Confirm whether the current Chrome (and Firefox) profiles we track include the X25519Kyber768 group; add it if they do and we do not [27][28].
+7. **Post-quantum hybrid key share.** Our chrome-140 profile already shares X25519MLKEM768 (the FIPS-203 successor of the X25519Kyber768 draft this report was written under); the 1216-byte entry is asserted against the oracle key_share shape (see the §3 erratum) [27][28]. Remaining: confirm the Firefox profiles we track carry the same hybrid group.
 
 ### 5.2 What NOT to trust curl-impersonate for
 

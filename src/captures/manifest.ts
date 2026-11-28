@@ -48,10 +48,12 @@ export const captures: readonly CaptureEntry[] = [
             protocol: "tls",
             record: "client_hello",
             description:
-                "TLS 1.3 ClientHello from curl-impersonate --chrome-140.",
+                "Synthetic 96-byte ClientHello test fixture, not a capture: 2 cipher suites, " +
+                "no GREASE, sequential client_random (captures/DIVERGENCE_REPORT.md §2.2). " +
+                "The client_random is masked during golden comparison; the file carries no " +
+                "ephemeral key.",
             randomizedFields: [
                 { byteOffset: 12, length: 32, reason: "random" },
-                { byteOffset: 49, length: 32, reason: "ephemeral_key" },
             ],
             createdAt: "2026-08-02T00:00:00Z",
         },
@@ -80,10 +82,12 @@ export const captures: readonly CaptureEntry[] = [
             protocol: "tls",
             record: "client_hello",
             description:
-                "TLS 1.3 ClientHello from curl-impersonate --firefox-128.",
+                "Synthetic 96-byte ClientHello test fixture, not a capture: 2 cipher suites, " +
+                "no GREASE, sequential client_random (captures/DIVERGENCE_REPORT.md §2.2). " +
+                "The client_random is masked during golden comparison; the file carries no " +
+                "ephemeral key.",
             randomizedFields: [
                 { byteOffset: 12, length: 32, reason: "random" },
-                { byteOffset: 49, length: 32, reason: "ephemeral_key" },
             ],
             createdAt: "2026-08-02T00:00:00Z",
         },

@@ -48,20 +48,33 @@ The typed manifest lives in `src/captures/manifest.ts` (it must stay under
 
 ## How to regenerate
 
-Captures are produced with [curl-impersonate](https://github.com/lwthiker/curl-impersonate),
-which impersonates a real browser's TLS + HTTP fingerprints:
+WIRE captures are produced with
+[curl-impersonate](https://github.com/lwthiker/curl-impersonate), which
+impersonates a browser's TLS + HTTP fingerprints. This recipe produced the
+chrome-131, firefox-133, and safari-17 captures (see Provenance above):
 
 ```bash
-# TLS ClientHello for Chrome 140 against example.com
-curl-impersonate --chrome-140 -o captures/chrome-140/tls/client_hello.bin \
+# TLS ClientHello from an impersonation target against the oracle host
+curl-impersonate --chrome-131 -o captures/chrome-131/tls/client_hello.bin \
   --trace-ascii /dev/null https://example.com
 
 # First HTTP/2 SETTINGS frame (capture the TLS-decrypted frames)
-curl-impersonate --chrome-140 ...
+curl-impersonate --chrome-131 ...
 ```
 
-After regenerating a `.bin`, update its sibling `.meta.json` (especially
-`randomizedFields` and `createdAt`), then re-run the golden-comparison tests.
+After regenerating a wire-capture `.bin`, update its sibling `.meta.json`
+(especially `randomizedFields` and `createdAt`), then re-run the
+golden-comparison tests.
+
+Do NOT aim this recipe at `chrome-140/tls/` or `firefox-128/tls/`: those two
+ClientHello bins are the synthetic fixtures documented under Provenance —
+96-byte, hand-maintained test bytes, not impersonator output. They are
+maintained by hand (2 cipher suites, no GREASE, sequential `client_random`)
+so the comparison tests have small deterministic stubs; if you must touch one,
+edit the bytes deliberately, keep the fixture shape, and update its
+`.meta.json` description and `randomizedFields` to match (today: only the
+32-byte `client_random` at offset 12 is masked — the fixtures carry no
+ephemeral key).
 
 ## Randomized fields
 

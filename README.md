@@ -6,14 +6,17 @@
 
 Protocol verification: RFC compliance tests, golden packet captures,
 integration tests, and benchmarking. In short, it compares what our packages put
-on the wire against what real browsers actually put there. Nothing in this
-package ever runs in production, it just keeps the ones that do honest.
+on the wire against the pinned browser targets those bytes impersonate —
+profile definitions and wire captures validated against the tls.peet.ws oracle.
+Nothing in this package ever runs in production, it just keeps the ones that do
+honest.
 
 ## Responsibility
 
-Verify that the protocol stacks produce byte-identical output to real browsers
-(RFC compliance) and measure their performance (benchmarking). Depends on every
-other `@browsercore/*` package but is NOT required by them. It's purely a test/QA tool.
+Verify that the protocol stacks produce byte-identical output to their pinned
+browser profiles (RFC compliance) and measure their performance (benchmarking).
+Depends on every other `@browsercore/*` package but is NOT required by them.
+It's purely a test/QA tool.
 
 ## What it does
 
