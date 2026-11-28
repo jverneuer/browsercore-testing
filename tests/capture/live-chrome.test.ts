@@ -5,7 +5,9 @@
  * Gated behind CAPTURE_LIVE_CHROME=1 AND a discoverable Chrome binary:
  *   CAPTURE_LIVE_CHROME=1  enable the suite
  *   CAPTURE_CHROME_BIN=/path/to/chrome   binary override
- * When either is missing the suite skips cleanly — CI never launches Chrome.
+ * Without the override the binary is resolved from the platform's standard
+ * install locations; the suite skips cleanly when none exists — CI never
+ * launches Chrome.
  */
 
 import { describe, expect, it } from "vitest";
@@ -16,12 +18,23 @@ import { join } from "node:path";
 import { runCapture } from "../../tools/capture/run-capture.js";
 
 const LIVE_ENABLED = process.env["CAPTURE_LIVE_CHROME"] === "1";
-const CHROME_BIN =
-    process.env["CAPTURE_CHROME_BIN"] ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const CHROME_AVAILABLE = existsSync(CHROME_BIN);
+
+/** Standard Chrome install locations per platform, first match wins. */
+const CHROME_CANDIDATES: readonly string[] = [
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", // macOS
+    "/usr/bin/google-chrome", // Linux (Google)
+    "/usr/bin/google-chrome-stable", // Linux (deb)
+    "/usr/bin/chromium", // Linux (chromium)
+    "/usr/bin/chromium-browser", // Linux (chromium, deb)
+];
+
+const CHROME_BIN: string | null =
+    process.env["CAPTURE_CHROME_BIN"] ?? CHROME_CANDIDATES.find((candidate) => existsSync(candidate)) ?? null;
+const CHROME_AVAILABLE = CHROME_BIN !== null && existsSync(CHROME_BIN);
 
 (LIVE_ENABLED && CHROME_AVAILABLE ? describe : describe.skip)("live Chrome capture", () => {
     it("captures a real ClientHello from headless Chrome through the relay", async () => {
+        if (CHROME_BIN === null) throw new Error("live capture requires a discoverable Chrome binary");
         const outputDir = await mkdtemp(join(tmpdir(), "capture-live-"));
         try {
             const output = await runCapture({ chromePath: CHROME_BIN, outputDir });
