@@ -1,5 +1,5 @@
 {
-    "source": "curl-impersonate",
+    "source": "synthetic-fixture",
     "profile": "test-wrong-type",
     "protocol": "http2",
     "record": "settings",
