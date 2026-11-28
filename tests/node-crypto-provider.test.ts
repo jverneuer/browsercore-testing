@@ -10,14 +10,17 @@
  */
 
 import {
+    constants,
     createHash,
     createHmac,
     createSign,
     generateKeyPairSync,
     hkdfSync,
     randomBytes,
+    sign as nodeSign,
 } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { UnsupportedSignatureSchemeError } from "../src/errors.js";
 import { nodeCryptoProvider as crypto } from "../src/reference/node-crypto-provider.js";
 
 const KEY_16 = new Uint8Array(16).fill(0xab);
@@ -280,13 +283,22 @@ describe("nodeCryptoProvider — signature verification", () => {
     });
 
     it("verifies a valid RSA-PSS-SHA256 signature (exercises rsa_pss branch)", () => {
+        // The signature is real RSASSA-PSS (salt length 32 = sha256 digest
+        // length, per RFC 8446 §4.2.3). The previous version of this fixture
+        // signed PKCS1-v1_5 and passed only because verifySignature did not
+        // pin padding; with padding pinned, only a genuine PSS signature
+        // verifies under the rsa_pss_* scheme name.
         const { privateKey, publicKey } = generateKeyPairSync("rsa", {
             modulusLength: 2048,
         });
         const data = Buffer.from("rsa-pss sha256 test data");
-        const signer = createSign("RSA-SHA256");
+        const signer = createSign("sha256");
         signer.update(data);
-        const signature = signer.sign(privateKey);
+        const signature = signer.sign({
+            key: privateKey,
+            padding: constants.RSA_PKCS1_PSS_PADDING,
+            saltLength: 32,
+        });
         const spkiDer = publicKey.export({ type: "spki", format: "der" }) as Buffer;
         const ok = crypto.verifySignature(
             "rsa_pss_rsae_sha256",
@@ -349,6 +361,283 @@ describe("nodeCryptoProvider — signature verification", () => {
             new Uint8Array(data),
         );
         expect(ok).toBe(false);
+    });
+
+    // ── sha512 RSA families, EC P-521, Ed25519 (previously unsupported) ────
+
+    it("verifies a valid RSA-PSS-SHA512 signature (salt length 64)", () => {
+        // RFC 8446 §4.2.3: RSASSA-PSS with MGF1-SHA512 and salt length equal
+        // to the digest length — 64 for sha512.
+        const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+            modulusLength: 2048,
+        });
+        const data = Buffer.from("rsa-pss sha512 test data");
+        const signer = createSign("sha512");
+        signer.update(data);
+        const signature = signer.sign({
+            key: privateKey,
+            padding: constants.RSA_PKCS1_PSS_PADDING,
+            saltLength: 64,
+        });
+        const spkiDer = publicKey.export({ type: "spki", format: "der" }) as Buffer;
+        const ok = crypto.verifySignature(
+            "rsa_pss_rsae_sha512",
+            new Uint8Array(spkiDer),
+            new Uint8Array(signature),
+            new Uint8Array(data),
+        );
+        expect(ok).toBe(true);
+    });
+
+    it("verifies a valid RSA-PKCS1-SHA512 signature", () => {
+        const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+            modulusLength: 2048,
+        });
+        const data = Buffer.from("rsa-pkcs1 sha512 test data");
+        const signer = createSign("RSA-SHA512");
+        signer.update(data);
+        const signature = signer.sign(privateKey);
+        const spkiDer = publicKey.export({ type: "spki", format: "der" }) as Buffer;
+        const ok = crypto.verifySignature(
+            "rsa_pkcs1_sha512",
+            new Uint8Array(spkiDer),
+            new Uint8Array(signature),
+            new Uint8Array(data),
+        );
+        expect(ok).toBe(true);
+    });
+
+    it("verifies a valid ECDSA secp521r1 SHA-512 signature", () => {
+        const { privateKey, publicKey } = generateKeyPairSync("ec", {
+            namedCurve: "secp521r1",
+        });
+        const data = Buffer.from("ecdsa secp521 sha512 test data");
+        const signer = createSign("sha512");
+        signer.update(data);
+        const signature = signer.sign(privateKey);
+        const spkiDer = publicKey.export({ type: "spki", format: "der" }) as Buffer;
+        const ok = crypto.verifySignature(
+            "ecdsa_secp521r1_sha512",
+            new Uint8Array(spkiDer),
+            new Uint8Array(signature),
+            new Uint8Array(data),
+        );
+        expect(ok).toBe(true);
+    });
+
+    it("verifies a valid Ed25519 signature over raw data (not pre-hashed)", () => {
+        // Ed25519 signs the message itself (RFC 8032); node:crypto takes a
+        // null digest for it. If verifySignature pre-hashed (createVerify),
+        // this exact (data, signature) pair would fail — the passing
+        // assertion is the proof that it does not pre-hash.
+        const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+        const data = Buffer.from("ed25519 raw message");
+        const signature = nodeSign(null, data, privateKey);
+        const spkiDer = publicKey.export({ type: "spki", format: "der" }) as Buffer;
+        const ok = crypto.verifySignature(
+            "ed25519",
+            new Uint8Array(spkiDer),
+            new Uint8Array(signature),
+            new Uint8Array(data),
+        );
+        expect(ok).toBe(true);
+    });
+
+    it("rejects a PSS-SHA512 signature with a salt length other than the digest length", () => {
+        // RFC 8446 §4.2.3 fixes the salt length at the digest length (64 for
+        // sha512); a signature built with salt 32 must not verify.
+        const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+            modulusLength: 2048,
+        });
+        const data = Buffer.from("pss sha512 wrong salt length");
+        const signer = createSign("sha512");
+        signer.update(data);
+        const signature = signer.sign({
+            key: privateKey,
+            padding: constants.RSA_PKCS1_PSS_PADDING,
+            saltLength: 32,
+        });
+        const spkiDer = publicKey.export({ type: "spki", format: "der" }) as Buffer;
+        const ok = crypto.verifySignature(
+            "rsa_pss_rsae_sha512",
+            new Uint8Array(spkiDer),
+            new Uint8Array(signature),
+            new Uint8Array(data),
+        );
+        expect(ok).toBe(false);
+    });
+
+    it("rejects a PKCS1-v1_5 signature under the PSS-SHA512 scheme", () => {
+        // The scheme name promises RSASSA-PSS; a v1.5 signature is a
+        // different encoding and no TLS 1.3 peer would accept it under this
+        // name, so verifySignature must reject it too.
+        const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+            modulusLength: 2048,
+        });
+        const data = Buffer.from("pkcs1 sig, pss scheme");
+        const signer = createSign("RSA-SHA512");
+        signer.update(data);
+        const signature = signer.sign(privateKey);
+        const spkiDer = publicKey.export({ type: "spki", format: "der" }) as Buffer;
+        const ok = crypto.verifySignature(
+            "rsa_pss_rsae_sha512",
+            new Uint8Array(spkiDer),
+            new Uint8Array(signature),
+            new Uint8Array(data),
+        );
+        expect(ok).toBe(false);
+    });
+
+    it("rejects a PSS signature under the PKCS1-SHA512 scheme (vice versa)", () => {
+        const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+            modulusLength: 2048,
+        });
+        const data = Buffer.from("pss sig, pkcs1 scheme");
+        const signer = createSign("sha512");
+        signer.update(data);
+        const signature = signer.sign({
+            key: privateKey,
+            padding: constants.RSA_PKCS1_PSS_PADDING,
+            saltLength: 64,
+        });
+        const spkiDer = publicKey.export({ type: "spki", format: "der" }) as Buffer;
+        const ok = crypto.verifySignature(
+            "rsa_pkcs1_sha512",
+            new Uint8Array(spkiDer),
+            new Uint8Array(signature),
+            new Uint8Array(data),
+        );
+        expect(ok).toBe(false);
+    });
+
+    it("rsa_pss_rsae_sha512: rejects a tampered signature and altered data", () => {
+        const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+            modulusLength: 2048,
+        });
+        const data = Buffer.from("tamper check pss512");
+        const signer = createSign("sha512");
+        signer.update(data);
+        const signature = signer.sign({
+            key: privateKey,
+            padding: constants.RSA_PKCS1_PSS_PADDING,
+            saltLength: 64,
+        });
+        const spkiDer = publicKey.export({ type: "spki", format: "der" }) as Buffer;
+        const tampered = Uint8Array.from(signature);
+        tampered[0] = (tampered[0] ?? 0) ^ 0xff;
+        const flipped = crypto.verifySignature(
+            "rsa_pss_rsae_sha512",
+            new Uint8Array(spkiDer),
+            tampered,
+            new Uint8Array(data),
+        );
+        expect(flipped).toBe(false);
+        const altered = crypto.verifySignature(
+            "rsa_pss_rsae_sha512",
+            new Uint8Array(spkiDer),
+            new Uint8Array(signature),
+            new Uint8Array(Buffer.from("tamper check pss512?")),
+        );
+        expect(altered).toBe(false);
+    });
+
+    it("rsa_pkcs1_sha512: rejects a tampered signature and altered data", () => {
+        const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+            modulusLength: 2048,
+        });
+        const data = Buffer.from("tamper check pkcs1-512");
+        const signer = createSign("RSA-SHA512");
+        signer.update(data);
+        const signature = signer.sign(privateKey);
+        const spkiDer = publicKey.export({ type: "spki", format: "der" }) as Buffer;
+        const tampered = Uint8Array.from(signature);
+        tampered[10] = (tampered[10] ?? 0) ^ 0xff;
+        const flipped = crypto.verifySignature(
+            "rsa_pkcs1_sha512",
+            new Uint8Array(spkiDer),
+            tampered,
+            new Uint8Array(data),
+        );
+        expect(flipped).toBe(false);
+        const altered = crypto.verifySignature(
+            "rsa_pkcs1_sha512",
+            new Uint8Array(spkiDer),
+            new Uint8Array(signature),
+            new Uint8Array(Buffer.from("tamper check pkcs1-512!")),
+        );
+        expect(altered).toBe(false);
+    });
+
+    it("ecdsa_secp521r1_sha512: rejects a tampered signature and altered data", () => {
+        const { privateKey, publicKey } = generateKeyPairSync("ec", {
+            namedCurve: "secp521r1",
+        });
+        const data = Buffer.from("tamper check p521");
+        const signer = createSign("sha512");
+        signer.update(data);
+        const signature = signer.sign(privateKey);
+        const spkiDer = publicKey.export({ type: "spki", format: "der" }) as Buffer;
+        const tampered = Uint8Array.from(signature);
+        tampered[20] = (tampered[20] ?? 0) ^ 0xff;
+        const flipped = crypto.verifySignature(
+            "ecdsa_secp521r1_sha512",
+            new Uint8Array(spkiDer),
+            tampered,
+            new Uint8Array(data),
+        );
+        expect(flipped).toBe(false);
+        const altered = crypto.verifySignature(
+            "ecdsa_secp521r1_sha512",
+            new Uint8Array(spkiDer),
+            new Uint8Array(signature),
+            new Uint8Array(Buffer.from("tamper check p521!")),
+        );
+        expect(altered).toBe(false);
+    });
+
+    it("ed25519: rejects a tampered signature and altered data", () => {
+        const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+        const data = Buffer.from("tamper check ed25519");
+        const signature = nodeSign(null, data, privateKey);
+        const spkiDer = publicKey.export({ type: "spki", format: "der" }) as Buffer;
+        const tampered = Uint8Array.from(signature);
+        tampered[0] = (tampered[0] ?? 0) ^ 0xff;
+        const flipped = crypto.verifySignature(
+            "ed25519",
+            new Uint8Array(spkiDer),
+            tampered,
+            new Uint8Array(data),
+        );
+        expect(flipped).toBe(false);
+        const altered = crypto.verifySignature(
+            "ed25519",
+            new Uint8Array(spkiDer),
+            new Uint8Array(signature),
+            new Uint8Array(Buffer.from("tamper check ed25519!")),
+        );
+        expect(altered).toBe(false);
+    });
+
+    it("throws UnsupportedSignatureSchemeError for a scheme outside the table", () => {
+        // A scheme name the recipes do not cover is a caller bug: it must
+        // throw its typed error, not silently fall back to a default digest.
+        const { publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+        const spkiDer = publicKey.export({ type: "spki", format: "der" }) as Buffer;
+        const thrower = () =>
+            crypto.verifySignature(
+                "rsa_md5_sha1",
+                new Uint8Array(spkiDer),
+                new Uint8Array(64).fill(0x42),
+                new Uint8Array(Buffer.from("any data")),
+            );
+        expect(thrower).toThrow(UnsupportedSignatureSchemeError);
+        try {
+            thrower();
+            expect.unreachable("verifySignature must throw for an unknown scheme");
+        } catch (e) {
+            expect(e).toBeInstanceOf(UnsupportedSignatureSchemeError);
+            expect((e as UnsupportedSignatureSchemeError).scheme).toBe("rsa_md5_sha1");
+        }
     });
 });
 

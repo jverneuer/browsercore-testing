@@ -11,7 +11,7 @@ export { loadGolden, compareAgainstGolden } from "./golden/golden.js";
 export { runTlsCompliance, runHttp2Compliance, runHttp1Compliance } from "./rfc/rfcTests.js";
 export { benchmarkTlsHandshake, benchmarkHttp2Request } from "./bench/bench.js";
 
-export { GoldenMismatchError, TestingError } from "./errors.js";
+export { GoldenMismatchError, TestingError, UnsupportedSignatureSchemeError } from "./errors.js";
 
 export type {
     BenchStats,

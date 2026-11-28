@@ -36,3 +36,22 @@ export class GoldenMismatchError extends Error {
         this.cause = options?.cause;
     }
 }
+
+/**
+ * A TLS signature scheme outside the set the provider can verify.
+ *
+ * Thrown by `verifySignature` instead of silently falling back to a default
+ * digest: a caller passing an unhandled scheme name is a bug that must fail
+ * loudly, not a verification mismatch that may legitimately return false.
+ * Extends {@link TestingError} (the package-wide base) so it inherits the
+ * `"TestingError"` discriminator; narrow with `instanceof`.
+ */
+export class UnsupportedSignatureSchemeError extends TestingError {
+    public readonly scheme: string;
+
+    constructor(scheme: string) {
+        super(`Unsupported signature scheme: ${scheme}`);
+        this.name = "UnsupportedSignatureSchemeError";
+        this.scheme = scheme;
+    }
+}
