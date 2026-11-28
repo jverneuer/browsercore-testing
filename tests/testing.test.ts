@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { compareBytes, bytesToHex } from "../src/index.js";
+import {
+    compareBytes,
+    bytesToHex,
+    TestingError,
+    UnsupportedSignatureSchemeError,
+} from "../src/index.js";
 
 describe("bytesToHex", () => {
     it("formats bytes as lowercase hex with no separators", () => {
@@ -35,5 +40,19 @@ describe("compareBytes", () => {
         const result = compareBytes(a, b);
         expect(result.matches).toBe(false);
         expect(result.divergenceByteIndex).toBe(2);
+    });
+});
+
+describe("UnsupportedSignatureSchemeError — barrel export", () => {
+    it("exports the typed error from the package root with its scheme field", () => {
+        // Consumers catch the error thrown by verifySignature for a scheme
+        // outside the recipe table; the barrel must re-export it alongside
+        // the other testing errors.
+        const error = new UnsupportedSignatureSchemeError("rsa_md5_sha1");
+        expect(error).toBeInstanceOf(TestingError);
+        expect(error.kind).toBe("TestingError");
+        expect(error.scheme).toBe("rsa_md5_sha1");
+        expect(error.message).toBe("Unsupported signature scheme: rsa_md5_sha1");
+        expect(error.name).toBe("UnsupportedSignatureSchemeError");
     });
 });

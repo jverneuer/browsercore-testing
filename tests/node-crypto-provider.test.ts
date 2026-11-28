@@ -510,6 +510,98 @@ describe("nodeCryptoProvider — signature verification", () => {
         expect(ok).toBe(false);
     });
 
+    // ── rsa_pss_rsae_sha384 group (sha384 PSS was previously unverified) ────
+
+    it("verifies a valid RSA-PSS-SHA384 signature (salt length 48)", () => {
+        // RFC 8446 §4.2.3: RSASSA-PSS with MGF1-SHA384 and salt length equal
+        // to the digest length — 48 for sha384.
+        const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+            modulusLength: 2048,
+        });
+        const data = Buffer.from("rsa-pss sha384 test data");
+        const signer = createSign("sha384");
+        signer.update(data);
+        const signature = signer.sign({
+            key: privateKey,
+            padding: constants.RSA_PKCS1_PSS_PADDING,
+            saltLength: 48,
+        });
+        const spkiDer = publicKey.export({ type: "spki", format: "der" }) as Buffer;
+        const ok = crypto.verifySignature(
+            "rsa_pss_rsae_sha384",
+            new Uint8Array(spkiDer),
+            new Uint8Array(signature),
+            new Uint8Array(data),
+        );
+        expect(ok).toBe(true);
+    });
+
+    it("rejects a PSS-SHA384 signature with a salt length other than the digest length", () => {
+        // RFC 8446 §4.2.3 fixes the salt length at the digest length (48 for
+        // sha384); a signature built with salt 32 must not verify.
+        const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+            modulusLength: 2048,
+        });
+        const data = Buffer.from("pss sha384 wrong salt length");
+        const signer = createSign("sha384");
+        signer.update(data);
+        const signature = signer.sign({
+            key: privateKey,
+            padding: constants.RSA_PKCS1_PSS_PADDING,
+            saltLength: 32,
+        });
+        const spkiDer = publicKey.export({ type: "spki", format: "der" }) as Buffer;
+        const ok = crypto.verifySignature(
+            "rsa_pss_rsae_sha384",
+            new Uint8Array(spkiDer),
+            new Uint8Array(signature),
+            new Uint8Array(data),
+        );
+        expect(ok).toBe(false);
+    });
+
+    it("rejects a PKCS1-v1_5 signature under the PSS-SHA384 scheme", () => {
+        // A v1.5 signature is a different encoding than the RSASSA-PSS the
+        // scheme name promises; it must not verify.
+        const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+            modulusLength: 2048,
+        });
+        const data = Buffer.from("pkcs1 sig, pss sha384 scheme");
+        const signer = createSign("RSA-SHA384");
+        signer.update(data);
+        const signature = signer.sign(privateKey);
+        const spkiDer = publicKey.export({ type: "spki", format: "der" }) as Buffer;
+        const ok = crypto.verifySignature(
+            "rsa_pss_rsae_sha384",
+            new Uint8Array(spkiDer),
+            new Uint8Array(signature),
+            new Uint8Array(data),
+        );
+        expect(ok).toBe(false);
+    });
+
+    it("rejects a PSS signature under the PKCS1-SHA384 scheme (vice versa)", () => {
+        const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+            modulusLength: 2048,
+        });
+        const data = Buffer.from("pss sig, pkcs1 sha384 scheme");
+        const signer = createSign("sha384");
+        signer.update(data);
+        const signature = signer.sign({
+            key: privateKey,
+            padding: constants.RSA_PKCS1_PSS_PADDING,
+            saltLength: 48,
+        });
+        const spkiDer = publicKey.export({ type: "spki", format: "der" }) as Buffer;
+        const ok = crypto.verifySignature(
+            "rsa_pkcs1_sha384",
+            new Uint8Array(spkiDer),
+            new Uint8Array(signature),
+            new Uint8Array(data),
+        );
+        expect(ok).toBe(false);
+    });
+
     it("rsa_pss_rsae_sha512: rejects a tampered signature and altered data", () => {
         const { privateKey, publicKey } = generateKeyPairSync("rsa", {
             modulusLength: 2048,
