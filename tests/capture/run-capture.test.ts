@@ -6,11 +6,19 @@
  * Together they pin the harness contract end-to-end without ever launching
  * a browser in CI: recording + manifest files, verifiable hashes, and a
  * client→server stream that starts with a TLS ClientHello record.
+ *
+ * Completion/cleanup paths of the full harness are exercised with fake
+ * binaries against every branch of the completion wait: clean exit, spawn
+ * failure, first-request SIGTERM, hard deadline and the SIGKILL fallback —
+ * each asserting typed completion, scratch-dir removal, no surviving child
+ * process and closed relay/server sockets. Chrome connects to 127.0.0.1
+ * only; CI never launches a real browser.
  */
 
 import { describe, expect, it } from "vitest";
 import { connect as tlsConnect, type TLSSocket } from "node:tls";
 import { connect as http2Connect } from "node:http2";
+import { connect as tcpConnect } from "node:net";
 import { createHash } from "node:crypto";
 import { chmod, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -23,6 +31,109 @@ import type { SegmentEvent } from "../../tools/capture/types.js";
 
 async function tempOutputDir(): Promise<string> {
     return mkdtemp(join(tmpdir(), "capture-output-"));
+}
+
+/**
+ * Fake "chrome" shell binary: prints a detectable version for `--version`
+ * and runs `launchBody` when launched. Writes its own PID next to the
+ * binary so tests can probe that the process is really gone afterwards.
+ */
+async function writeFakeShellChrome(dir: string, name: string, launchBody: readonly string[]): Promise<string> {
+    const bin = join(dir, name);
+    const pidFile = `${bin}.pid`;
+    await writeFile(
+        bin,
+        [
+            "#!/bin/sh",
+            'if [ "$1" = "--version" ]; then',
+            '  echo "FakeChrome 1.2.3.4"',
+            "  exit 0",
+            "fi",
+            `echo $$ > '${pidFile}'`,
+            ...launchBody,
+        ].join("\n"),
+    );
+    await chmod(bin, 0o755);
+    return pidFile;
+}
+
+/**
+ * Fake "chrome" as a node script: after the version probe it performs a
+ * real TLS + HTTP/2 request against the relay port (parsed from its own
+ * URL argument) and stays alive until killed — the harness's
+ * first-request + SIGTERM completion path.
+ */
+async function writeFakeNodeChrome(dir: string, name: string): Promise<string> {
+    const bin = join(dir, name);
+    const pidFile = `${bin}.pid`;
+    await writeFile(
+        bin,
+        [
+            "#!/usr/bin/env node",
+            'if (process.argv[2] === "--version") { console.log("FakeChrome 1.2.3.4"); process.exit(0); }',
+            `require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));`,
+            'const url = process.argv.find((arg) => arg.startsWith("https://capture.test:")) ?? "";',
+            "const port = Number(url.split(\":\")[2]?.split(\"/\")[0] ?? 0);",
+            'const tls = require("node:tls");',
+            "const socket = tls.connect({ host: \"127.0.0.1\", port, servername: \"capture.test\",",
+            "  rejectUnauthorized: false, ALPNProtocols: [\"h2\"] });",
+            "socket.on(\"error\", () => {});",
+            'const http2 = require("node:http2");',
+            'const session = http2.connect("https://capture.test:" + port, { createConnection: () => socket });',
+            "session.on(\"error\", () => {});",
+            'const stream = session.request({ ":method": "GET", ":path": "/" });',
+            "stream.on(\"data\", () => {});",
+            "stream.on(\"error\", () => {});",
+            "stream.on(\"end\", () => { /* stay alive — the harness stops us */ });",
+            "setInterval(() => {}, 1000);",
+        ].join("\n"),
+    );
+    await chmod(bin, 0o755);
+    return pidFile;
+}
+
+/** Poll until the given PID is gone (reaped — `kill(pid, 0)` fails). */
+async function assertProcessGone(pid: number, timeoutMs = 8000): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+        let alive: boolean;
+        try {
+            process.kill(pid, 0);
+            alive = true;
+        } catch {
+            alive = false;
+        }
+        if (!alive) return;
+        if (Date.now() > deadline) throw new Error(`fake chrome pid ${pid} is still alive`);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+}
+
+/** Resolves when the port refuses connections; fails if it still accepts. */
+function expectConnectionRefused(port: number): Promise<void> {
+    return new Promise((resolve, reject) => {
+        const socket = tcpConnect({ host: "127.0.0.1", port });
+        socket.on("connect", () => {
+            socket.destroy();
+            reject(new Error(`port ${port} still accepts connections — relay/server not closed`));
+        });
+        socket.on("error", () => resolve());
+    });
+}
+
+/** Value of a `--flag=value` flag from the recorded Chrome provenance. */
+function flagValue(flags: readonly string[], prefix: string): string {
+    const flag = flags.find((candidate) => candidate.startsWith(prefix));
+    if (flag === undefined) throw new Error(`flag ${prefix}… missing from recorded flags`);
+    return flag.slice(prefix.length);
+}
+
+/** The relay port recorded in the Chrome URL flag. */
+function relayPortOf(flags: readonly string[]): number {
+    const url = flags.at(-1) ?? "";
+    const port = Number(url.split(":")[2]?.split("/")[0] ?? 0);
+    if (!Number.isInteger(port) || port <= 0) throw new Error(`no relay port in recorded URL ${url}`);
+    return port;
 }
 
 /** Fake client: TLS handshake through the relay + one HTTP/2 round trip. */
@@ -173,6 +284,187 @@ describe("runCapture (fake chrome binary, no real Chrome)", () => {
             await rm(fakeBinDir, { recursive: true, force: true });
         }
     });
+
+    it("pins the literal format version 1 in the produced recording header and manifest", async () => {
+        const outputDir = await tempOutputDir();
+        const fakeBinDir = await mkdtemp(join(tmpdir(), "fake-chrome-"));
+        await writeFakeShellChrome(fakeBinDir, "pin-chrome", ["exit 0"]);
+        try {
+            const output = await runCapture({
+                chromePath: join(fakeBinDir, "pin-chrome"),
+                outputDir,
+                chromeTimeoutMs: 2000,
+                requestGraceMs: 500,
+                killAfterMs: 5000,
+            });
+            // The produced file pins the literal — bumping
+            // RECORDING_FORMAT_VERSION fails here until done deliberately.
+            const firstLine = (await readFile(output.recordingPath, "utf-8")).split("\n")[0] ?? "";
+            const header = JSON.parse(firstLine) as { type: string; formatVersion: number };
+            expect(header.type).toBe("recordingHeader");
+            expect(header.formatVersion).toBe(1);
+            expect(output.manifest.formatVersion).toBe(1);
+        } finally {
+            await rm(outputDir, { recursive: true, force: true });
+            await rm(fakeBinDir, { recursive: true, force: true });
+        }
+    });
+
+    it("kills a Chrome that hangs at the hard deadline and leaves nothing behind", async () => {
+        const outputDir = await tempOutputDir();
+        const fakeBinDir = await mkdtemp(join(tmpdir(), "fake-chrome-"));
+        const workDir = await mkdtemp(join(tmpdir(), "capture-work-"));
+        const pidFile = await writeFakeShellChrome(fakeBinDir, "hang-chrome", ["while :; do sleep 1; done"]);
+        try {
+            const output = await runCapture({
+                chromePath: join(fakeBinDir, "hang-chrome"),
+                outputDir,
+                workDir,
+                chromeTimeoutMs: 500,
+                requestGraceMs: 200,
+                killAfterMs: 1200,
+            });
+            // Deadline path: the harness completes with the partial
+            // recording and full cleanup.
+            expect(output.manifest.chrome.used).toBe(true);
+            expect(output.manifest.totals.connections).toBe(0);
+            await expect(stat(workDir)).rejects.toThrow();
+            await expect(stat(flagValue(output.manifest.chrome.flags, "--user-data-dir="))).rejects.toThrow();
+            const pid = Number.parseInt(await readFile(pidFile, "utf-8"), 10);
+            await assertProcessGone(pid);
+            await expectConnectionRefused(relayPortOf(output.manifest.chrome.flags));
+        } finally {
+            await rm(outputDir, { recursive: true, force: true });
+            await rm(fakeBinDir, { recursive: true, force: true });
+        }
+    }, 20_000);
+
+    it("completes when Chrome crashes before any request and leaves nothing behind", async () => {
+        const outputDir = await tempOutputDir();
+        const fakeBinDir = await mkdtemp(join(tmpdir(), "fake-chrome-"));
+        const workDir = await mkdtemp(join(tmpdir(), "capture-work-"));
+        const pidFile = await writeFakeShellChrome(fakeBinDir, "crash-chrome", ["exit 7"]);
+        try {
+            const output = await runCapture({
+                chromePath: join(fakeBinDir, "crash-chrome"),
+                outputDir,
+                workDir,
+                chromeTimeoutMs: 500,
+                requestGraceMs: 200,
+                killAfterMs: 5000,
+            });
+            // Exit branch: capture completes with an empty (header-only)
+            // recording and full cleanup.
+            expect(output.manifest.chrome.used).toBe(true);
+            expect(output.manifest.totals.connections).toBe(0);
+            expect(output.manifest.totals.h2Requests).toBe(0);
+            await expect(stat(workDir)).rejects.toThrow();
+            const pid = Number.parseInt(await readFile(pidFile, "utf-8"), 10);
+            await assertProcessGone(pid);
+            await expectConnectionRefused(relayPortOf(output.manifest.chrome.flags));
+        } finally {
+            await rm(outputDir, { recursive: true, force: true });
+            await rm(fakeBinDir, { recursive: true, force: true });
+        }
+    }, 20_000);
+
+    it("SIGKILLs a Chrome that ignores SIGTERM and leaves nothing behind", async () => {
+        const outputDir = await tempOutputDir();
+        const fakeBinDir = await mkdtemp(join(tmpdir(), "fake-chrome-"));
+        const workDir = await mkdtemp(join(tmpdir(), "capture-work-"));
+        const pidFile = await writeFakeShellChrome(fakeBinDir, "term-proof-chrome", [
+            "trap '' TERM",
+            "while :; do sleep 1; done",
+        ]);
+        try {
+            const startedAt = Date.now();
+            const output = await runCapture({
+                chromePath: join(fakeBinDir, "term-proof-chrome"),
+                outputDir,
+                workDir,
+                chromeTimeoutMs: 500,
+                requestGraceMs: 200,
+                killAfterMs: 1200,
+            });
+            // The script ignores SIGTERM (`trap '' TERM`) — completing at all
+            // proves the SIGKILL fallback fired.
+            expect(output.manifest.chrome.used).toBe(true);
+            await expect(stat(workDir)).rejects.toThrow();
+            const pid = Number.parseInt(await readFile(pidFile, "utf-8"), 10);
+            await assertProcessGone(pid);
+            await expectConnectionRefused(relayPortOf(output.manifest.chrome.flags));
+            expect(Date.now() - startedAt).toBeGreaterThan(1200); // deadline, not early exit
+        } finally {
+            await rm(outputDir, { recursive: true, force: true });
+            await rm(fakeBinDir, { recursive: true, force: true });
+        }
+    }, 30_000);
+
+    it("SIGTERMs after the first request + grace, well before the hard deadline", async () => {
+        const outputDir = await tempOutputDir();
+        const fakeBinDir = await mkdtemp(join(tmpdir(), "fake-chrome-"));
+        const workDir = await mkdtemp(join(tmpdir(), "capture-work-"));
+        const pidFile = await writeFakeNodeChrome(fakeBinDir, "request-chrome");
+        const killAfterMs = 15_000;
+        try {
+            const startedAt = Date.now();
+            const output = await runCapture({
+                chromePath: join(fakeBinDir, "request-chrome"),
+                outputDir,
+                workDir,
+                requestGraceMs: 300,
+                killAfterMs,
+            });
+            // requestSeen branch: completion must come from the first
+            // request + grace — a run that waited out the deadline fails this
+            // generous bound.
+            expect(Date.now() - startedAt).toBeLessThan(killAfterMs);
+            expect(output.manifest.totals.h2Requests).toBe(1);
+            expect(output.manifest.totals.connections).toBe(1);
+            await expect(stat(workDir)).rejects.toThrow();
+            const pid = Number.parseInt(await readFile(pidFile, "utf-8"), 10);
+            await assertProcessGone(pid);
+            await expectConnectionRefused(relayPortOf(output.manifest.chrome.flags));
+        } finally {
+            await rm(outputDir, { recursive: true, force: true });
+            await rm(fakeBinDir, { recursive: true, force: true });
+        }
+    }, 30_000);
+
+    it("rejects with chrome-spawn-failed and aborts cleanly when the binary vanishes", async () => {
+        const outputDir = await tempOutputDir();
+        const fakeBinDir = await mkdtemp(join(tmpdir(), "fake-chrome-"));
+        const workDir = await mkdtemp(join(tmpdir(), "capture-work-"));
+        // Version detection succeeds, then the binary deletes itself so the
+        // real spawn fails — the typed spawn-error path.
+        const bin = join(fakeBinDir, "vanish-chrome");
+        await writeFile(
+            bin,
+            [
+                "#!/bin/sh",
+                'if [ "$1" = "--version" ]; then',
+                '  echo "FakeChrome 1.2.3.4"',
+                "  rm -f \"$0\"",
+                "  exit 0",
+                "fi",
+            ].join("\n"),
+        );
+        await chmod(bin, 0o755);
+        try {
+            const error = await runCapture({ chromePath: bin, outputDir, workDir, killAfterMs: 8000 }).then(
+                () => null,
+                (err: unknown) => err,
+            );
+            expect(error).toBeInstanceOf(CaptureError);
+            expect((error as CaptureError).code).toBe("chrome-spawn-failed");
+            // The abort path removed the scratch dir.
+            await expect(stat(workDir)).rejects.toThrow();
+            await expect(stat(join(workDir, "chrome-profile"))).rejects.toThrow();
+        } finally {
+            await rm(outputDir, { recursive: true, force: true });
+            await rm(fakeBinDir, { recursive: true, force: true });
+        }
+    }, 20_000);
 });
 
 describe("buildChromeFlags", () => {

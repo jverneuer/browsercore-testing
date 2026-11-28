@@ -49,6 +49,18 @@ describe("CaptureRecorder", () => {
         expect(new Date(header.startedAtIso).getTime()).toBeGreaterThan(0);
     });
 
+    it("pins the format version to the literal 1 in header and manifest", () => {
+        // Deliberately NOT `RECORDING_FORMAT_VERSION` — a comparison against
+        // the constant itself is vacuous and would let any bump pass the
+        // whole suite. Bumping the format is a breaking change that must
+        // edit this literal deliberately.
+        const rec = recorder();
+        const header = parseLines(rec.serialize())[0] as RecordingHeaderEvent;
+        expect(header.formatVersion).toBe(1);
+        const manifest = rec.buildManifest({ "recording.jsonl": "ab".repeat(32) });
+        expect(manifest.formatVersion).toBe(1);
+    });
+
     it("every following line parses as exactly one typed recording event", () => {
         const rec = recorder();
         rec.recordSegment(1, "C->S", new Uint8Array([0x16, 0x03, 0x01, 0x00, 0x02, 0x01]));
