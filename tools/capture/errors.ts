@@ -7,6 +7,7 @@
 export type CaptureErrorCode =
     | "chrome-version-detection-failed"
     | "chrome-spawn-failed"
+    | "chrome-binary-not-found"
     | "harness-already-finished";
 
 /** Typed error raised by the capture harness; `code` names the failure. */

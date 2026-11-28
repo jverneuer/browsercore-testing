@@ -164,6 +164,38 @@ export interface RecordingTotals {
 }
 
 /**
+ * How one capture run ended. Only a `"completed"` outcome is a complete
+ * recording; `"chrome-exited"` and `"deadline"` mark partial recordings —
+ * the partial data is kept, and a consumer refuses it by `kind`.
+ */
+export type CaptureOutcome =
+    | CaptureCompletedOutcome
+    | CaptureChromeExitedOutcome
+    | CaptureDeadlineOutcome;
+
+/** The run reached its designed end: Chrome exited cleanly on its own, or the first request arrived and the grace period passed. */
+export interface CaptureCompletedOutcome {
+    readonly kind: "completed";
+}
+
+/** The browser process ended on its own before the run completed (non-zero exit code, or killed by a signal). */
+export interface CaptureChromeExitedOutcome {
+    readonly kind: "chrome-exited";
+    /** Exit code; null when a signal terminated the process. */
+    readonly exitCode: number | null;
+    /** Signal name (e.g. "SIGKILL"); null after a normal exit. */
+    readonly signal: string | null;
+}
+
+/** The hard deadline fired before the browser finished; the harness killed it. */
+export interface CaptureDeadlineOutcome {
+    readonly kind: "deadline";
+}
+
+/** Outcome of a run that reached its designed end — the default for browser-less runs. */
+export const COMPLETED_CAPTURE_OUTCOME: CaptureOutcome = { kind: "completed" };
+
+/**
  * Provenance manifest written next to `recording.jsonl` as
  * `capture.manifest.json` — the metadata the plan's provenance manifest needs.
  */
@@ -182,6 +214,8 @@ export interface CaptureManifest {
     };
     /** sha256 hex per emitted output file, keyed by file name. */
     readonly files: Readonly<Record<string, string>>;
+    /** How the run ended — partial recordings carry a non-`"completed"` kind. */
+    readonly outcome: CaptureOutcome;
     readonly totals: RecordingTotals;
 }
 

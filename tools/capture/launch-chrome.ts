@@ -28,13 +28,21 @@ export interface ChromeFlagOptions {
     readonly timeoutMs?: number;
 }
 
+/** How the Chrome process ended, as reported by Node's `exit` event. */
+export interface ChromeExit {
+    /** Exit code; null when a signal terminated the process. */
+    readonly exitCode: number | null;
+    /** Signal name (e.g. "SIGKILL"); null after a normal exit. */
+    readonly signal: string | null;
+}
+
 export interface LaunchedChrome {
     /** The exact flags used (recorded verbatim in the manifest). */
     readonly flags: readonly string[];
     /** The spawned process (killable by the caller after the first request). */
     readonly child: ChildProcess;
-    /** Resolves with the exit code (or -1 when killed by a signal). */
-    readonly exitCode: Promise<number>;
+    /** Resolves with how the process ended (exit code, or the killing signal). */
+    readonly exit: Promise<ChromeExit>;
     /** Resolves with a typed error when the spawn itself fails. */
     readonly spawnError: Promise<CaptureError>;
 }
@@ -88,9 +96,9 @@ export function launchChrome(options: ChromeLaunchOptions): LaunchedChrome {
     const child = spawn(options.binaryPath, [...options.flags], {
         stdio: ["ignore", "pipe", "pipe"],
     });
-    const exitCode = new Promise<number>((resolve) => {
+    const exit = new Promise<ChromeExit>((resolve) => {
         child.on("exit", (code, signal) => {
-            resolve(signal !== null ? -1 : (code ?? -1));
+            resolve({ exitCode: signal !== null ? null : (code ?? -1), signal });
         });
     });
     const spawnError = new Promise<CaptureError>((resolve) => {
@@ -102,7 +110,7 @@ export function launchChrome(options: ChromeLaunchOptions): LaunchedChrome {
             );
         });
     });
-    return { flags: [...options.flags], child, exitCode, spawnError };
+    return { flags: [...options.flags], child, exit, spawnError };
 }
 
 /** Extracts `X.Y.Z.W` from `<binary> --version` output. */
@@ -139,4 +147,43 @@ export function detectChromeVersion(binaryPath: string, timeoutMs = 15_000): Pro
             resolve(match === null ? null : (match[1] ?? null));
         });
     });
+}
+
+/** Standard Chrome install locations per platform, first match wins. */
+export const CHROME_CANDIDATES: readonly string[] = [
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", // macOS
+    "/usr/bin/google-chrome", // Linux (Google)
+    "/usr/bin/google-chrome-stable", // Linux (deb)
+    "/usr/bin/chromium", // Linux (chromium)
+    "/usr/bin/chromium-browser", // Linux (chromium, deb)
+];
+
+export interface ChromeBinaryResolution {
+    /** `CAPTURE_CHROME_BIN` value, when set. */
+    readonly overridePath?: string | undefined;
+    /** Existence probe, injected so the resolution does no I/O itself. */
+    readonly pathExists: (path: string) => boolean;
+}
+
+/**
+ * Resolve the Chrome binary: the `CAPTURE_CHROME_BIN` override when it
+ * exists, otherwise the first existing standard install location
+ * (`CHROME_CANDIDATES`). Pure — the existence probe is injected. Raises
+ * `chrome-binary-not-found` when the override does not exist or no standard
+ * location does.
+ */
+export function resolveChromeBinary(options: ChromeBinaryResolution): string {
+    if (options.overridePath !== undefined) {
+        if (options.pathExists(options.overridePath)) return options.overridePath;
+        throw new CaptureError(
+            "chrome-binary-not-found",
+            `CAPTURE_CHROME_BIN=${options.overridePath} does not exist`,
+        );
+    }
+    const candidate = CHROME_CANDIDATES.find((path) => options.pathExists(path));
+    if (candidate !== undefined) return candidate;
+    throw new CaptureError(
+        "chrome-binary-not-found",
+        "no Chrome binary in the standard install locations — set CAPTURE_CHROME_BIN",
+    );
 }

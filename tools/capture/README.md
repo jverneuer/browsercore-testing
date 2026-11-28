@@ -20,7 +20,7 @@ files happens transitively through the tests in `tests/capture/`.
 | `recording-relay.ts` | `RecordingRelay` — byte-transparent TCP tap on 127.0.0.1, half-close aware |
 | `capture-server.ts` | `CaptureServer` — local TLS 1.3 + HTTP/2 (ALPN h2,http/1.1) |
 | `cert-rsa.ts` | `generateRsaSelfSignedCert` — throwaway RSA-2048 cert (ECDSA fails against real Chrome on this Node/OpenSSL; keys are never committed) |
-| `launch-chrome.ts` | Hermetic Chrome flag set + spawn/version detection |
+| `launch-chrome.ts` | Hermetic Chrome flag set + binary resolution (`CAPTURE_CHROME_BIN`) + spawn/version detection |
 | `run-capture.ts` | `startCaptureHarness` (server+relay only) / `runCapture` (full run) |
 | `capture-cli.mjs` | CLI entry (`node tools/capture/capture-cli.mjs <chrome-binary> <output-dir>`); registers a `.js→.ts` resolve hook so the TypeScript tools run with plain Node |
 | `ts-esm-resolver.mjs` | The resolve hook used by the CLI |
@@ -37,9 +37,28 @@ files happens transitively through the tests in `tests/capture/`.
   Node version, Chrome version/binary/exact flags when a browser was used,
   server hostname + ALPN + certificate details (RSA-2048, SANs, validity,
   serial, sha256 fingerprint), sha256 of both raw byte streams, sha256 of
-  every output file, and connection/segment/byte/H2 totals.
+  every output file, how the run ended (`outcome`), and
+  connection/segment/byte/H2 totals.
 - `keylog.log`, `netlog.json` — Chrome's own TLS key log and netlog frame
   transcript, copied into the output dir when present.
+
+## Completion
+
+A run ends in one of three ways, recorded in the manifest's `outcome` field
+(a discriminated union on `kind`):
+
+| `outcome.kind` | When the run ends this way | Recording |
+| --- | --- | --- |
+| `completed` | Chrome exited cleanly on its own (the `--dump-dom` / `--timeout` flow, exit code 0), or the first request arrived and the grace period passed before the deadline | complete |
+| `chrome-exited` | the Chrome process ended on its own before the run completed — a non-zero `exitCode`, or terminated by a `signal` (both fields carried on the outcome) | partial |
+| `deadline` | the hard deadline (`killAfterMs`) fired and the harness SIGTERM/SIGKILLed the browser | partial |
+
+A partial recording keeps everything captured up to that point —
+`recording.jsonl`, the Chrome side files, all hashes and totals; nothing is
+discarded. A consumer recognises one by `outcome.kind`: any manifest whose
+outcome is not `completed` is partial and can be refused on that basis
+alone. Runs without a browser (`startCaptureHarness` + `finish()`) record
+`completed`.
 
 ## Run it
 
@@ -78,11 +97,12 @@ reads or validates them.
 
 ## Errors
 
-The harness raises typed `CaptureError`s (`errors.ts`) with exactly three
+The harness raises typed `CaptureError`s (`errors.ts`) with exactly four
 codes; callers branch on `code`, never on message text:
 
 | Code | Meaning |
 | --- | --- |
+| `chrome-binary-not-found` | binary resolution failed: `CAPTURE_CHROME_BIN` is set but does not exist, or no standard install location exists |
 | `chrome-version-detection-failed` | `<binary> --version` printed no `X.Y.Z.W` version |
 | `chrome-spawn-failed` | the spawn after version detection failed (child-process `error`, e.g. binary vanished or became unexecutable) |
 | `harness-already-finished` | `finish()` was called twice on one harness |

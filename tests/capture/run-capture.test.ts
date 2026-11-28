@@ -10,9 +10,9 @@
  * Completion/cleanup paths of the full harness are exercised with fake
  * binaries against every branch of the completion wait: clean exit, spawn
  * failure, first-request SIGTERM, hard deadline and the SIGKILL fallback —
- * each asserting typed completion, scratch-dir removal, no surviving child
- * process and closed relay/server sockets. Chrome connects to 127.0.0.1
- * only; CI never launches a real browser.
+ * each asserting the recorded outcome, typed completion, scratch-dir
+ * removal, no surviving child process and closed relay/server sockets.
+ * Chrome connects to 127.0.0.1 only; CI never launches a real browser.
  */
 
 import { describe, expect, it } from "vitest";
@@ -24,7 +24,7 @@ import { chmod, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startCaptureHarness, runCapture, isSegmentEvent } from "../../tools/capture/run-capture.js";
-import { buildChromeFlags } from "../../tools/capture/launch-chrome.js";
+import { buildChromeFlags, resolveChromeBinary } from "../../tools/capture/launch-chrome.js";
 import { CaptureError } from "../../tools/capture/errors.js";
 import { CAPTURE_FILE_NAMES, CAPTURE_HOSTNAME } from "../../tools/capture/types.js";
 import type { SegmentEvent } from "../../tools/capture/types.js";
@@ -187,6 +187,9 @@ describe("startCaptureHarness (fake client, no Chrome)", () => {
             // Provenance: no browser was used.
             expect(output.manifest.chrome).toEqual({ used: false, version: null, binaryPath: null, flags: [] });
             expect(output.manifest.server.hostname).toBe(CAPTURE_HOSTNAME);
+            // A run the caller finishes on purpose is complete by default.
+            expect(output.outcome).toEqual({ kind: "completed" });
+            expect(output.manifest.outcome).toEqual({ kind: "completed" });
             expect(output.manifest.totals.connections).toBe(1);
             expect(output.manifest.totals.h2Requests).toBe(1);
 
@@ -255,6 +258,9 @@ describe("runCapture (fake chrome binary, no real Chrome)", () => {
             expect(output.manifest.chrome.used).toBe(true);
             expect(output.manifest.chrome.version).toBe("1.2.3.4");
             expect(output.manifest.chrome.binaryPath).toBe(fakeChrome);
+            // Clean self-exit: the run counts as completed.
+            expect(output.outcome).toEqual({ kind: "completed" });
+            expect(output.manifest.outcome).toEqual({ kind: "completed" });
             // Hermetic flag contract (a subset — full set pinned in the flags test).
             expect(output.manifest.chrome.flags).toContain("--headless=new");
             expect(output.manifest.chrome.flags.some((flag) => flag.startsWith("--user-data-dir="))).toBe(true);
@@ -325,9 +331,13 @@ describe("runCapture (fake chrome binary, no real Chrome)", () => {
                 killAfterMs: 1200,
             });
             // Deadline path: the harness completes with the partial
-            // recording and full cleanup.
+            // recording and full cleanup; the outcome marks it partial so
+            // a consumer can refuse it.
             expect(output.manifest.chrome.used).toBe(true);
+            expect(output.outcome).toEqual({ kind: "deadline" });
+            expect(output.manifest.outcome).toEqual({ kind: "deadline" });
             expect(output.manifest.totals.connections).toBe(0);
+            expect(await readFile(output.recordingPath, "utf-8")).toContain("recordingHeader");
             await expect(stat(workDir)).rejects.toThrow();
             await expect(stat(flagValue(output.manifest.chrome.flags, "--user-data-dir="))).rejects.toThrow();
             const pid = Number.parseInt(await readFile(pidFile, "utf-8"), 10);
@@ -354,10 +364,44 @@ describe("runCapture (fake chrome binary, no real Chrome)", () => {
                 killAfterMs: 5000,
             });
             // Exit branch: capture completes with an empty (header-only)
-            // recording and full cleanup.
+            // recording and full cleanup; the non-zero exit code marks the
+            // recording partial and is itself on the record.
             expect(output.manifest.chrome.used).toBe(true);
+            expect(output.outcome).toEqual({ kind: "chrome-exited", exitCode: 7, signal: null });
+            expect(output.manifest.outcome).toEqual({ kind: "chrome-exited", exitCode: 7, signal: null });
             expect(output.manifest.totals.connections).toBe(0);
             expect(output.manifest.totals.h2Requests).toBe(0);
+            await expect(stat(workDir)).rejects.toThrow();
+            const pid = Number.parseInt(await readFile(pidFile, "utf-8"), 10);
+            await assertProcessGone(pid);
+            await expectConnectionRefused(relayPortOf(output.manifest.chrome.flags));
+        } finally {
+            await rm(outputDir, { recursive: true, force: true });
+            await rm(fakeBinDir, { recursive: true, force: true });
+        }
+    }, 20_000);
+
+    it("records the signal when Chrome ends by itself with a signal", async () => {
+        const outputDir = await tempOutputDir();
+        const fakeBinDir = await mkdtemp(join(tmpdir(), "fake-chrome-"));
+        const workDir = await mkdtemp(join(tmpdir(), "capture-work-"));
+        // Kills its own process with SIGTERM right after launch.
+        const pidFile = await writeFakeShellChrome(fakeBinDir, "self-kill-chrome", ["kill -TERM $$"]);
+        try {
+            const output = await runCapture({
+                chromePath: join(fakeBinDir, "self-kill-chrome"),
+                outputDir,
+                workDir,
+                chromeTimeoutMs: 500,
+                requestGraceMs: 200,
+                killAfterMs: 8000,
+            });
+            // Signal-terminated self-exit: partial capture, the signal is
+            // on the record and the partial recording is kept.
+            expect(output.outcome).toEqual({ kind: "chrome-exited", exitCode: null, signal: "SIGTERM" });
+            expect(output.manifest.outcome).toEqual({ kind: "chrome-exited", exitCode: null, signal: "SIGTERM" });
+            expect(output.manifest.totals.connections).toBe(0);
+            expect(await readFile(output.recordingPath, "utf-8")).toContain("recordingHeader");
             await expect(stat(workDir)).rejects.toThrow();
             const pid = Number.parseInt(await readFile(pidFile, "utf-8"), 10);
             await assertProcessGone(pid);
@@ -419,6 +463,7 @@ describe("runCapture (fake chrome binary, no real Chrome)", () => {
             // request + grace — a run that waited out the deadline fails this
             // generous bound.
             expect(Date.now() - startedAt).toBeLessThan(killAfterMs);
+            expect(output.outcome).toEqual({ kind: "completed" });
             expect(output.manifest.totals.h2Requests).toBe(1);
             expect(output.manifest.totals.connections).toBe(1);
             await expect(stat(workDir)).rejects.toThrow();
@@ -495,5 +540,47 @@ describe("buildChromeFlags", () => {
             "--ignore-certificate-errors",
             "https://capture.test:9443/",
         ]);
+    });
+});
+
+describe("resolveChromeBinary", () => {
+    /** Injected existence probe over a fixed set of "existing" paths. */
+    const existsOnDisk = (present: readonly string[]) => (path: string) => present.includes(path);
+
+    it("resolves the CAPTURE_CHROME_BIN override when it exists", () => {
+        const resolved = resolveChromeBinary({
+            overridePath: "/opt/chrome/capchrome",
+            pathExists: existsOnDisk(["/opt/chrome/capchrome", "/usr/bin/chromium"]),
+        });
+        expect(resolved).toBe("/opt/chrome/capchrome");
+    });
+
+    it("falls back to the first existing standard install location", () => {
+        const resolved = resolveChromeBinary({
+            pathExists: existsOnDisk(["/usr/bin/google-chrome-stable", "/usr/bin/chromium"]),
+        });
+        expect(resolved).toBe("/usr/bin/google-chrome-stable");
+    });
+
+    it("raises chrome-binary-not-found when the override does not exist", () => {
+        let error: unknown;
+        try {
+            resolveChromeBinary({ overridePath: "/gone/chrome", pathExists: existsOnDisk(["/usr/bin/chromium"]) });
+        } catch (err) {
+            error = err;
+        }
+        expect(error).toBeInstanceOf(CaptureError);
+        expect((error as CaptureError).code).toBe("chrome-binary-not-found");
+    });
+
+    it("raises chrome-binary-not-found when no standard location exists", () => {
+        let error: unknown;
+        try {
+            resolveChromeBinary({ pathExists: existsOnDisk([]) });
+        } catch (err) {
+            error = err;
+        }
+        expect(error).toBeInstanceOf(CaptureError);
+        expect((error as CaptureError).code).toBe("chrome-binary-not-found");
     });
 });

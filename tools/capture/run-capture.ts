@@ -10,7 +10,8 @@
  *    drive traffic with a fake client (CI never launches Chrome).
  *  - `runCapture` — full harness including the headless Chrome launch,
  *    hermetic flags, completion wait (Chrome exit, first request + grace,
- *    or hard deadline) and teardown.
+ *    or hard deadline), teardown, and the manifest `outcome` recording how
+ *    the run ended.
  *
  * Every byte of state lives under `os.tmpdir()` or the caller-provided
  * output directory; nothing is ever written inside the repository tree.
@@ -23,13 +24,15 @@ import { join } from "node:path";
 import { generateRsaSelfSignedCert } from "./cert-rsa.js";
 import { CaptureServer } from "./capture-server.js";
 import { CaptureError } from "./errors.js";
-import { buildChromeFlags, detectChromeVersion, isChildAlive, launchChrome, DEFAULT_CHROME_TIMEOUT_MS } from "./launch-chrome.js";
+import { buildChromeFlags, detectChromeVersion, isChildAlive, launchChrome, DEFAULT_CHROME_TIMEOUT_MS, type ChromeExit } from "./launch-chrome.js";
 import { CaptureRecorder, NO_CHROME_PROVENANCE } from "./recorder.js";
 import { RecordingRelay } from "./recording-relay.js";
 import {
     CAPTURE_FILE_NAMES,
     CAPTURE_HOSTNAME,
+    COMPLETED_CAPTURE_OUTCOME,
     type CaptureManifest,
+    type CaptureOutcome,
     type ChromeProvenance,
     type RecordingEvent,
     type SegmentEvent,
@@ -61,6 +64,8 @@ export interface CaptureOutput {
     readonly recordingPath: string;
     readonly manifestPath: string;
     readonly manifest: CaptureManifest;
+    /** How the run ended (same object as `manifest.outcome`). */
+    readonly outcome: CaptureOutcome;
     /** First client→server bytes (the TLS ClientHello record for Chrome). */
     readonly firstClientToServerBytes: Uint8Array | null;
     /** The recorded events, already parsed (same content as recordingPath). */
@@ -80,7 +85,7 @@ export interface CaptureHarness {
     /** Fresh per-run Chrome profile dir (inside workDir). */
     readonly profileDir: string;
     /** Stop everything and write the recording + manifest. */
-    finish(chrome?: ChromeProvenance): Promise<CaptureOutput>;
+    finish(chrome?: ChromeProvenance, outcome?: CaptureOutcome): Promise<CaptureOutput>;
     /** Stop everything and discard the capture (error paths). */
     abort(): Promise<void>;
 }
@@ -144,7 +149,7 @@ export async function startCaptureHarness(options: CaptureHarnessOptions): Promi
         keyLogPath,
         netLogPath,
         profileDir,
-        finish: (chrome: ChromeProvenance = NO_CHROME_PROVENANCE) =>
+        finish: (chrome: ChromeProvenance = NO_CHROME_PROVENANCE, outcome: CaptureOutcome = COMPLETED_CAPTURE_OUTCOME) =>
             finishCapture({
                 recorder,
                 relay,
@@ -152,6 +157,7 @@ export async function startCaptureHarness(options: CaptureHarnessOptions): Promi
                 workDir,
                 outputDir: options.outputDir,
                 chrome,
+                outcome,
                 setFinished: () => {
                     finished = true;
                 },
@@ -172,6 +178,7 @@ interface FinishParams {
     readonly workDir: string;
     readonly outputDir: string;
     readonly chrome: ChromeProvenance;
+    readonly outcome: CaptureOutcome;
     readonly setFinished: () => void;
     readonly isFinished: () => boolean;
 }
@@ -207,7 +214,7 @@ async function finishCapture(params: FinishParams): Promise<CaptureOutput> {
         }
     }
 
-    const manifest = params.recorder.buildManifest(files, params.chrome);
+    const manifest = params.recorder.buildManifest(files, params.chrome, params.outcome);
     await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + "\n", "utf-8");
 
     // Scratch state (cert key, Chrome profile) never outlives the capture.
@@ -218,6 +225,7 @@ async function finishCapture(params: FinishParams): Promise<CaptureOutput> {
         recordingPath,
         manifestPath,
         manifest,
+        outcome: params.outcome,
         firstClientToServerBytes: params.recorder.firstClientToServerBytes(),
         events: params.recorder.recordedEvents,
     };
@@ -236,50 +244,74 @@ async function stopRelayAndServer(relay: RecordingRelay, server: CaptureServer):
     }
 }
 
-type CompletionOutcome =
-    | { readonly kind: "exit" }
+/** The branch of the completion race the harness actually observed. */
+type CompletionRace =
+    | { readonly kind: "exit"; readonly exit: ChromeExit }
     | { readonly kind: "spawnError"; readonly error: CaptureError }
     | { readonly kind: "requestSeen" }
     | { readonly kind: "deadline" };
 
-const NEVER: Promise<CompletionOutcome> = new Promise(() => {});
+const NEVER: Promise<CompletionRace> = new Promise(() => {});
+
+/**
+ * The manifest outcome for an observed completion: a clean self-exit
+ * (`--dump-dom` / `--timeout` flow) or the first request + grace is a
+ * complete run; a non-zero exit code, a signal, or the deadline marks the
+ * recording partial (the recorded data is kept).
+ */
+function captureOutcomeOf(race: CompletionRace): CaptureOutcome {
+    switch (race.kind) {
+        case "requestSeen":
+            return COMPLETED_CAPTURE_OUTCOME;
+        case "exit":
+            return race.exit.exitCode === 0 && race.exit.signal === null
+                ? COMPLETED_CAPTURE_OUTCOME
+                : { kind: "chrome-exited", exitCode: race.exit.exitCode, signal: race.exit.signal };
+        case "deadline":
+            return { kind: "deadline" };
+        case "spawnError":
+            throw race.error;
+    }
+}
 
 /**
  * Wait for the capture to complete: Chrome exits on its own (dump-dom /
  * --timeout), or the first request arrived and the grace period passed
  * (SIGTERM — the capture is already complete at that point), or the hard
- * deadline fires. Terminates the child if it is still alive afterwards.
+ * deadline fires. Terminates the child if it is still alive afterwards and
+ * returns how the run ended.
  */
 async function waitForCaptureCompletion(
     child: import("node:child_process").ChildProcess,
-    exitCode: Promise<number>,
+    exit: Promise<ChromeExit>,
     spawnError: Promise<CaptureError>,
     waitForFirstRequest: (timeoutMs: number) => Promise<void>,
     killAfterMs: number,
     requestGraceMs: number,
-): Promise<void> {
-    const outcome: CompletionOutcome = await Promise.race([
-        spawnError.then((error): CompletionOutcome => ({ kind: "spawnError", error })),
-        exitCode.then((): CompletionOutcome => ({ kind: "exit" })),
+): Promise<CaptureOutcome> {
+    const race: CompletionRace = await Promise.race([
+        spawnError.then((error): CompletionRace => ({ kind: "spawnError", error })),
+        exit.then((exitInfo): CompletionRace => ({ kind: "exit", exit: exitInfo })),
         waitForFirstRequest(killAfterMs)
-            .then(async (): Promise<CompletionOutcome> => {
+            .then(async (): Promise<CompletionRace> => {
                 await delay(requestGraceMs);
                 return { kind: "requestSeen" };
             })
-            .catch((): Promise<CompletionOutcome> => NEVER),
-        delay(killAfterMs).then((): CompletionOutcome => ({ kind: "deadline" })),
+            .catch((): Promise<CompletionRace> => NEVER),
+        delay(killAfterMs).then((): CompletionRace => ({ kind: "deadline" })),
     ]);
-    if (outcome.kind === "spawnError") throw outcome.error;
+    const outcome = captureOutcomeOf(race);
 
     if (isChildAlive(child)) {
         child.kill("SIGTERM");
         const exitedAfterTerm = await Promise.race([
-            exitCode.then(() => true),
+            exit.then(() => true),
             delay(SIGTERM_GRACE_MS).then(() => false),
         ]);
         if (!exitedAfterTerm && isChildAlive(child)) child.kill("SIGKILL");
-        await exitCode;
+        await exit;
     }
+    return outcome;
 }
 
 /**
@@ -314,15 +346,15 @@ export async function runCapture(options: RunCaptureOptions): Promise<CaptureOut
 
     try {
         const launched = launchChrome({ binaryPath: options.chromePath, flags });
-        await waitForCaptureCompletion(
+        const outcome = await waitForCaptureCompletion(
             launched.child,
-            launched.exitCode,
+            launched.exit,
             launched.spawnError,
             (timeoutMs) => harness.server.waitForFirstRequest(timeoutMs),
             options.killAfterMs ?? DEFAULT_KILL_AFTER_MS,
             options.requestGraceMs ?? DEFAULT_REQUEST_GRACE_MS,
         );
-        return await harness.finish(chrome);
+        return await harness.finish(chrome, outcome);
     } catch (err) {
         await harness.abort();
         throw err;

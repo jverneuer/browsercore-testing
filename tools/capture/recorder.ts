@@ -13,7 +13,9 @@ import { createHash } from "node:crypto";
 import type { IncomingHttpHeaders, Settings } from "node:http2";
 import {
     CAPTURE_ALPN_PROTOCOLS,
+    COMPLETED_CAPTURE_OUTCOME,
     RECORDING_FORMAT_VERSION,
+    type CaptureOutcome,
     type ChromeProvenance,
     type CaptureManifest,
     type CaptureServerProvenance,
@@ -221,11 +223,13 @@ export class CaptureRecorder {
      * Build the provenance manifest. `files` maps each emitted output file
      * name to its sha256 hex (recording, Chrome keylog/netlog side files);
      * `chrome` carries the browser provenance (defaults to a synthetic,
-     * browser-less run).
+     * browser-less run); `outcome` records how the run ended (defaults to
+     * completed — the caller finished the run on purpose).
      */
     public buildManifest(
         files: Readonly<Record<string, string>>,
         chrome: ChromeProvenance = NO_CHROME_PROVENANCE,
+        outcome: CaptureOutcome = COMPLETED_CAPTURE_OUTCOME,
     ): CaptureManifest {
         const server: CaptureServerProvenance = {
             hostname: this.options.hostname,
@@ -245,6 +249,7 @@ export class CaptureRecorder {
                 serverToClientSha256: this.serverToClientSha256,
             },
             files,
+            outcome,
             totals: this.snapshotTotals(),
         };
     }

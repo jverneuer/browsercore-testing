@@ -203,6 +203,19 @@ describe("CaptureRecorder", () => {
         expect(manifest.chrome).toEqual(chrome);
     });
 
+    it("the manifest records the given outcome and defaults to completed", () => {
+        const rec = recorder();
+        expect(rec.buildManifest({}).outcome).toEqual({ kind: "completed" });
+        const deadline = rec.buildManifest({}, NO_CHROME_PROVENANCE, { kind: "deadline" });
+        expect(deadline.outcome).toEqual({ kind: "deadline" });
+        const exited = rec.buildManifest(
+            {},
+            NO_CHROME_PROVENANCE,
+            { kind: "chrome-exited", exitCode: 7, signal: null },
+        );
+        expect(exited.outcome).toEqual({ kind: "chrome-exited", exitCode: 7, signal: null });
+    });
+
     it("firstClientToServerBytes returns the first upstream segment or null", () => {
         const empty = recorder();
         expect(empty.firstClientToServerBytes()).toBeNull();
