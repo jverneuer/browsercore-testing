@@ -81,7 +81,9 @@ export function benchmarkTlsHandshake(
     iterations: number,
     _options?: { host?: string; port?: number; profile?: string },
 ): BenchStats {
-    void _options;
+    // `_options` is reserved for the future live-handshake mode (host/port/
+    // profile selection); the parameter stays part of the stable signature so
+    // callers can already pass it.
     // Load the chrome-140 golden capture once; the benchmark measures the
     // parsing + fingerprinting cost, not the live handshake (which needs a
     // functional TLS stack + loopback server — future work).
@@ -114,7 +116,8 @@ export function benchmarkHttp2Request(
     iterations: number,
     _options?: { host?: string; port?: number; path?: string; profile?: string },
 ): BenchStats {
-    void _options;
+    // `_options` is reserved for the future live-request mode; the parameter
+    // stays part of the stable signature so callers can already pass it.
     // The HTTP/2 SETTINGS frame is small and deterministic — ideal for
     // repeated comparison benchmarking without a live server.
     const bytes = fileSystem.readFileSync(

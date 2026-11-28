@@ -7,7 +7,7 @@
  */
 
 import type { ProfileId } from "@browsercore/profiles";
-import type { CaptureMeta, GoldenCapture } from "../types.js";
+import type { GoldenCapture } from "../types.js";
 import { computeJa3, computeJa4Fingerprint } from "../fingerprint/index.js";
 import { loadCaptureMeta } from "../golden/golden.js";
 import type { Fingerprint } from "./reference-types.js";
@@ -74,12 +74,10 @@ export function fingerprintFromTlsCapture(capture: GoldenCapture): Fingerprint {
     const signatureAlgorithms: readonly string[] = [];
     const ellipticCurves: readonly string[] = [];
     try {
-        const meta: CaptureMeta = loadCaptureMeta(capture.id);
-        if (meta.protocol === "tls") {
-            // CaptureMeta doesn't carry ALPN/sigAlgs/curves yet; this is a
-            // placeholder for when the sidecar schema is extended.
-            void meta;
-        }
+        // Loading validates the sidecar parses; the parsed value itself is
+        // unused until CaptureMeta grows ALPN/sigAlgs/curves fields, at which
+        // point this call feeds the richer arrays below.
+        loadCaptureMeta(capture.id);
     } catch {
         // Sidecar missing or unparseable — leave richer fields empty.
     }
@@ -98,9 +96,9 @@ export function fingerprintFromTlsCapture(capture: GoldenCapture): Fingerprint {
 /**
  * Extract a human-readable cipher-suite name from a JA4 tag.
  *
- * JA4 doesn't directly encode the negotiated cipher; this is a placeholder
- * that returns the JA4_a segment for inspection. Real cipher-suite resolution
- * requires parsing the ServerHello, which is out of scope for the capture.
+ * JA4 doesn't directly encode the negotiated cipher; the JA4_a segment is
+ * returned for inspection because real cipher-suite resolution requires
+ * parsing the ServerHello, which is out of scope for the capture.
  *
  * Exported for unit testing the empty-tag fallback branch.
  */
