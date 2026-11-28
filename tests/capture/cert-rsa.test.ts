@@ -6,7 +6,7 @@
  * Node/OpenSSL), cover the capture hostname SANs, and pair with its key.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createHash, createPublicKey, X509Certificate } from "node:crypto";
 import { certMatchesKey, generateRsaSelfSignedCert } from "../../tools/capture/cert-rsa.js";
 
@@ -61,6 +61,23 @@ describe("generateRsaSelfSignedCert", () => {
         const b = generateRsaSelfSignedCert();
         expect(a.keyPem).not.toBe(b.keyPem);
         expect(a.details.serialNumberHex).not.toBe(b.details.serialNumberHex);
+    });
+
+    it("keeps the serial a minimally encoded DER INTEGER even for leading-zero randomness", () => {
+        // Zeroing every random octet forces the worst case: a serial whose
+        // DER INTEGER would carry padding zeros. Strict X509 parsers
+        // (OpenSSL) reject non-minimal INTEGERs, so this pins the encoder
+        // against the ~1/128-per-generation failure that regressed here.
+        const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0);
+        try {
+            const { certPem, details } = generateRsaSelfSignedCert();
+            expect(details.serialNumberHex).toBe("0000000000000000");
+            // Strict parse succeeds; the DER serial reads back minimal (0).
+            const cert = new X509Certificate(certPem);
+            expect(cert.serialNumber).toBe("0");
+        } finally {
+            randomSpy.mockRestore();
+        }
     });
 
     it("accepts custom SANs, CN, validity and modulus", () => {

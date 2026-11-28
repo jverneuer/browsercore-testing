@@ -83,8 +83,17 @@ function derBooleanTrue(): Uint8Array {
     return new Uint8Array([0x01, 0x01, 0xff]);
 }
 function derInteger(value: Uint8Array): Uint8Array {
-    const needsPad = value.length > 0 && (value[0]! & 0x80) !== 0;
-    return derTagged(0x02, needsPad ? concatBytes(new Uint8Array([0x00]), value) : value);
+    // DER minimal-length rule: a leading 0x00 octet is legal only to keep a
+    // value positive (next octet's high bit set). Random serials can start
+    // with 0x00 — padding zeros make the INTEGER non-minimal, and strict
+    // X509 parsers (OpenSSL) reject the whole certificate for it.
+    let start = 0;
+    while (start + 1 < value.length && value[start] === 0x00 && (value[start + 1]! & 0x80) === 0) {
+        start += 1;
+    }
+    const content = value.subarray(start);
+    const needsPad = (content[0]! & 0x80) !== 0;
+    return derTagged(0x02, needsPad ? concatBytes(new Uint8Array([0x00]), content) : content);
 }
 function derBitString(content: Uint8Array): Uint8Array {
     return derTagged(0x03, concatBytes(new Uint8Array([0x00]), content));
@@ -168,11 +177,13 @@ export function generateRsaSelfSignedCert(options: RsaCertOptions = {}): RsaSelf
     const validityDays = options.validityDays ?? DEFAULT_VALIDITY_DAYS;
     const modulusLength = options.modulusLength ?? DEFAULT_MODULUS_LENGTH;
 
+    // The `as const` literal keeps the encoding formats as literal types, so
+    // `KeyPairExportResult` resolves privateKey to `string` (PEM) — no cast.
     const { publicKey, privateKey } = generateKeyPairSync("rsa", {
         modulusLength,
         publicKeyEncoding: { type: "spki", format: "der" },
         privateKeyEncoding: { type: "pkcs8", format: "pem" },
-    });
+    } as const);
     const spki = new Uint8Array(publicKey);
 
     const notBefore = new Date();
@@ -250,7 +261,7 @@ export function generateRsaSelfSignedCert(options: RsaCertOptions = {}): RsaSelf
         serialNumberHex: Buffer.from(serialBytes).toString("hex"),
         fingerprintSha256Hex: createHash("sha256").update(Buffer.from(certDer)).digest("hex"),
     };
-    return { certPem, keyPem: privateKey as string, certDer, details };
+    return { certPem, keyPem: privateKey, certDer, details };
 }
 
 /**
