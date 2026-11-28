@@ -177,54 +177,70 @@ This matrix maps every major signal category to (a) whether curl-impersonate cov
 | 30 | Browser-API | Canvas / WebGL / fonts / WebRTC / navigator / webdriver | **No** | **No** | N/A for server-side lib. |
 | 31 | IP/Reputation | ASN, datacenter vs residential, per-IP history | **No** | **No** | Both need clean residential proxies. |
 
-> **Erratum (2026-11-28).** Rows 11 and 12 were verified against the installed
-> packages on this date and found wrong as originally written; the cells are
-> corrected in place and the original wording is quoted here so this dated
-> report is never rewritten silently.
+> **Erratum (2026-11-28).** Rows 5, 8, 9, 11, 12, 14 and 18 were verified
+> against the installed packages on this date and found wrong as originally
+> written; the cells are corrected in place, and each replaced row is quoted
+> verbatim below exactly as committed on `origin/main`, so this dated report
+> is never rewritten silently.
 >
-> - **Row 11** originally said ALPS is "**Gap** — not currently emitted by our
->   stack" (**No**). That is false. `@browsercore/profiles` 0.2.6 pins
->   extension 17613 (`application_settings`) in the chrome-140
->   `extensionOrder` (`dist/profiles/chrome.js`, `chromeExtensionOrder(17613)`),
->   and `@browsercore/tls` 0.4.17 encodes it from the profile's ALPN
->   (`dist/handshake/client-hello.js`, `APPLICATION_SETTINGS` case). The E2E
->   suite further asserts the emitted chrome-140 ClientHello carries the
->   5-byte h2-only ALPS body (`tests/e2e/emission-clienthello.test.ts`,
->   "carries the h2-only 5-byte ALPS body"). Corrected to **Yes**.
-> - **Row 12** originally claimed **Partial** — "We resume tickets;
->   browser-specific ticket age/PSK details unverified." Nothing is resumed.
->   The connection parses NewSessionTicket and derives/stores a resumption
->   PSK (`@browsercore/tls` `dist/session/session-cache.js`,
->   `parseNewSessionTicket`), but the ClientHello builder unconditionally
->   skips `pre_shared_key` (`dist/handshake/client-hello.js` — no PSK
->   identities are ever configurable), and `getResumptionTicket()` has no
->   caller anywhere outside the tls package's own tests (checked every
->   installed `@browsercore/*` dist plus this repo's `src/` and `tests/`).
->   Neither PSK resumption nor 0-RTT is ever offered on the wire. Corrected
->   to **No**.
-> - **Row 9** originally claimed **No** — "Not in chrome-140 profile." That is
->   false. `@browsercore/profiles` 0.2.6 pins `keyShareGroups:
+> - **Row 5** — original: "| 5 | TLS | GREASE rotation (per-connection
+>   randomization) | **No** (static) | **No** | Known gap in both; high-value
+>   fix. |". The "our stack: **No**" cell is false: the handshake driver draws
+>   all five GREASE sentinels per connection from `crypto.randomBytes`
+>   (`@browsercore/tls` 0.4.17 `dist/connection/handshake-driver.js`), the
+>   chrome-140 profile sets `grease: true`, and the emission suite asserts the
+>   per-slot sentinels (`tests/e2e/emission-clienthello.test.ts`). Corrected
+>   to **Yes**.
+> - **Row 8** — original: "| 8 | TLS | ECH (encrypted_client_hello) |
+>   **Partial** | **No** | Not in our profiles yet. |". Extension 65037
+>   (encrypted_client_hello) IS in the chrome-140 `extensionOrder` and the
+>   builder emits a per-connection ECH GREASE body (tls
+>   `dist/handshake/client-hello.js`, `encodeEchGrease`) — GREASE only, no
+>   real ECH, which is the same semantics curl-impersonate's **Partial**
+>   describes. Corrected to **Partial**.
+> - **Row 9** — original: "| 9 | TLS | Post-quantum hybrid key share
+>   (X25519Kyber768) | **Partial** (newer only) | **No** | Not in chrome-140
+>   profile. |". The "Not in chrome-140 profile" note is false:
+>   `@browsercore/profiles` 0.2.6 pins `keyShareGroups:
 >   ["X25519MLKEM768", "x25519"]` for chrome-140 (`dist/profiles/chrome.js`),
->   `@browsercore/tls` 0.4.17 emits the 1216-byte ML-KEM-768 share
+>   tls 0.4.17 emits the 1216-byte ML-KEM-768 share
 >   (`dist/connection/key-exchange.js`), and the E2E suite asserts the oracle
 >   key_share shape (GREASE, X25519MLKEM768 1216B, x25519 32B;
 >   `tests/e2e/emission-clienthello.test.ts`). The row's X25519Kyber768 name
 >   is the Kyber draft this report was written under; the stack implements its
 >   FIPS-203 ML-KEM successor. Corrected to **Yes**.
-> - **Additional cells corrected the same day, verified the same way.**
->   Row 5 (GREASE rotation) said our stack does not randomize per connection;
->   the handshake driver draws all five GREASE sentinels per connection from
->   `crypto.randomBytes` (tls `dist/connection/handshake-driver.js`, the
->   chrome-140 profile sets `grease: true`, and the emission suite asserts the
->   per-slot sentinels) — corrected to **Yes**. Row 8 (ECH) said "not in our
->   profiles yet"; extension 65037 is in the chrome-140 `extensionOrder` and
->   the builder emits a per-connection ECH GREASE body (tls
->   `dist/handshake/client-hello.js`, `encodeEchGrease`) — corrected to
->   **Partial** (GREASE only, matching curl-impersonate's semantics; no real
->   ECH). Rows 14 and 18 said "Unverified"; `tests/e2e/emission-h2-prelude.test.ts`
->   asserts the 15663105 connection WINDOW_UPDATE increment and the HEADERS
->   priority block (flags 0x25, weight 256, exclusive) against the chrome-131
->   oracle — corrected to **Yes**.
+> - **Row 11** — original: "| 11 | TLS | ALPS (Application-Layer Protocol
+>   Settings) | **Yes** (Chrome) | **No** | **Gap** — not currently emitted by
+>   our stack. |". The "our stack: **No**" cell is false:
+>   `@browsercore/profiles` 0.2.6 pins extension 17613 (`application_settings`)
+>   in the chrome-140 `extensionOrder` (`dist/profiles/chrome.js`,
+>   `chromeExtensionOrder(17613)`), and `@browsercore/tls` 0.4.17 encodes it
+>   from the profile's ALPN (`dist/handshake/client-hello.js`,
+>   `APPLICATION_SETTINGS` case). The E2E suite further asserts the emitted
+>   chrome-140 ClientHello carries the 5-byte h2-only ALPS body
+>   (`tests/e2e/emission-clienthello.test.ts`, "carries the h2-only 5-byte
+>   ALPS body"). Corrected to **Yes**.
+> - **Row 12** — original: "| 12 | TLS | Session resumption / 0-RTT behavior |
+>   **Partial** | **Partial** | We resume tickets; browser-specific ticket
+>   age/PSK details unverified. |". Nothing is resumed. The connection parses
+>   NewSessionTicket and derives/stores a resumption PSK (`@browsercore/tls`
+>   `dist/session/session-cache.js`, `parseNewSessionTicket`), but the
+>   ClientHello builder unconditionally skips `pre_shared_key`
+>   (`dist/handshake/client-hello.js` — no PSK identities are ever
+>   configurable), and `getResumptionTicket()` has no caller anywhere outside
+>   the tls package's own tests (checked every installed `@browsercore/*` dist
+>   plus this repo's `src/` and `tests/`). Neither PSK resumption nor 0-RTT is
+>   ever offered on the wire. Corrected to **No**.
+> - **Row 14** — original: "| 14 | HTTP/2 | Initial connection WINDOW_UPDATE |
+>   **Yes** (15663105) | **Unverified** | Should be tested against golden. |".
+>   It is now verified: `tests/e2e/emission-h2-prelude.test.ts` asserts the
+>   stream-0 WINDOW_UPDATE increment equals the oracle's 15663105. Corrected
+>   to **Yes**.
+> - **Row 18** — original: "| 18 | HTTP/2 | Stream priority (single-request
+>   weight/dependency) | **Yes** | **Unverified** | |". It is now verified:
+>   `tests/e2e/emission-h2-prelude.test.ts` asserts the HEADERS priority block
+>   (flags 0x25, weight 256, exclusive) and the `priority: u=0, i` header
+>   against the chrome-131 oracle. Corrected to **Yes**.
 
 **Coverage summary:**
 - curl-impersonate covers **1–4, 6–7, 10, 13–18, 21–22, 26–28** well for pinned targets.
@@ -243,7 +259,7 @@ These are the byte-level and behavioral fields most likely to diverge between a 
 - **Real-browser behavior:** Every handshake gets a fresh random choice.
 - **curl-impersonate:** Static per profile, chosen when the profile was captured. Stable across connections [12][13].
 - **Detection risk:** **High** for any system that tracks per-IP GREASE entropy. A history of identical GREASE values is a near-certain non-browser signal [12][13][14].
-- **Our risk:** Same as curl-impersonate — our profiles are data snapshots and do not currently randomize GREASE per connection. This is the single highest-value gap to fix if we want to pass entropy-aware detectors.
+- **Our risk:** Lower than curl-impersonate. Our handshake driver draws all five GREASE sentinels per connection from `crypto.randomBytes` and the chrome-140 profile enables GREASE (see the §3 erratum on row 5), so our per-connection GREASE entropy already behaves like a browser's. Residual risk, stated precisely: the sentinel values come from the RFC 8701 set but their per-slot distribution has not been compared against repeated real-browser captures, and SETTINGS-GREASE (a very new Chrome behavior, row 23) is not emitted.
 - **Source:** [12][13][14].
 
 ### 4.2 Extension order

@@ -3,7 +3,7 @@
  *
  * Protocol verification: RFC compliance tests, browser golden packet captures,
  * integration tests, and benchmarking. Compares generated packets against
- * captures from real browsers.
+ * oracle-validated impersonation captures and synthetic fixtures.
  */
 
 import type { ProfileId } from "@browsercore/profiles";
@@ -44,7 +44,7 @@ export interface TestResult {
     readonly diff?: string;
 }
 
-/** A golden packet capture recorded from a real browser. */
+/** A golden packet capture: oracle-validated impersonation output, or a synthetic fixture. */
 export interface GoldenCapture {
     readonly id: CaptureId;
     readonly source: CaptureSource;
