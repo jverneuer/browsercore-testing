@@ -155,8 +155,8 @@ This matrix maps every major signal category to (a) whether curl-impersonate cov
 | 8 | TLS | ECH (encrypted_client_hello) | **Partial** | **No** | Not in our profiles yet. |
 | 9 | TLS | Post-quantum hybrid key share (X25519Kyber768) | **Partial** (newer only) | **No** | Not in chrome-140 profile. |
 | 10 | TLS | compress_certificate (CertComp) | **Yes** (Chrome) | **Yes** | |
-| 11 | TLS | ALPS (Application-Layer Protocol Settings) | **Yes** (Chrome) | **No** | **Gap** — not currently emitted by our stack. |
-| 12 | TLS | Session resumption / 0-RTT behavior | **Partial** | **Partial** | We resume tickets; browser-specific ticket age/PSK details unverified. |
+| 11 | TLS | ALPS (Application-Layer Protocol Settings) | **Yes** (Chrome) | **Yes** | Emitted for chrome-131+ targets (extension 17613 in the chrome-140 extensionOrder) — see the erratum below. |
+| 12 | TLS | Session resumption / 0-RTT behavior | **Partial** | **No** | NewSessionTicket is parsed and a resumption PSK derived + stored, but no ClientHello ever offers `pre_shared_key` — see the erratum below. |
 | 13 | HTTP/2 | SETTINGS values + order | **Yes** | **Yes** | Verified by our `settings.bin` golden. |
 | 14 | HTTP/2 | Initial connection WINDOW_UPDATE | **Yes** (15663105) | **Unverified** | Should be tested against golden. |
 | 15 | HTTP/2 | Pseudo-header order (`:method :authority :scheme :path`) | **Yes** | **Yes** | |
@@ -177,10 +177,36 @@ This matrix maps every major signal category to (a) whether curl-impersonate cov
 | 30 | Browser-API | Canvas / WebGL / fonts / WebRTC / navigator / webdriver | **No** | **No** | N/A for server-side lib. |
 | 31 | IP/Reputation | ASN, datacenter vs residential, per-IP history | **No** | **No** | Both need clean residential proxies. |
 
+> **Erratum (2026-11-28).** Rows 11 and 12 were verified against the installed
+> packages on this date and found wrong as originally written; the cells are
+> corrected in place and the original wording is quoted here so this dated
+> report is never rewritten silently.
+>
+> - **Row 11** originally said ALPS is "**Gap** — not currently emitted by our
+>   stack" (**No**). That is false. `@browsercore/profiles` 0.2.6 pins
+>   extension 17613 (`application_settings`) in the chrome-140
+>   `extensionOrder` (`dist/profiles/chrome.js`, `chromeExtensionOrder(17613)`),
+>   and `@browsercore/tls` 0.4.17 encodes it from the profile's ALPN
+>   (`dist/handshake/client-hello.js`, `APPLICATION_SETTINGS` case). The E2E
+>   suite further asserts the emitted chrome-140 ClientHello carries the
+>   5-byte h2-only ALPS body (`tests/e2e/emission-clienthello.test.ts`,
+>   "carries the h2-only 5-byte ALPS body"). Corrected to **Yes**.
+> - **Row 12** originally claimed **Partial** — "We resume tickets;
+>   browser-specific ticket age/PSK details unverified." Nothing is resumed.
+>   The connection parses NewSessionTicket and derives/stores a resumption
+>   PSK (`@browsercore/tls` `dist/session/session-cache.js`,
+>   `parseNewSessionTicket`), but the ClientHello builder unconditionally
+>   skips `pre_shared_key` (`dist/handshake/client-hello.js` — no PSK
+>   identities are ever configurable), and `getResumptionTicket()` has no
+>   caller anywhere outside the tls package's own tests (checked every
+>   installed `@browsercore/*` dist plus this repo's `src/` and `tests/`).
+>   Neither PSK resumption nor 0-RTT is ever offered on the wire. Corrected
+>   to **No**.
+
 **Coverage summary:**
 - curl-impersonate covers **1–4, 6–7, 10, 13–18, 21–22, 26–28** well for pinned targets.
 - curl-impersonate **clearly does not** cover **5, 24–25, 29–31**.
-- Our stack matches curl-impersonate on the TLS + basic-H2 cells it is strong on; we share its GREASE, ECH, PQ, and TCP gaps, and additionally do not yet emit ALPS (#11) and may not emit GREASE SETTINGS (#23) or HEADERS padding (#20).
+- Our stack matches curl-impersonate on the TLS + basic-H2 cells it is strong on; we share its GREASE, ECH, PQ, and TCP gaps, and may not emit GREASE SETTINGS (#23) or HEADERS padding (#20). ALPS (#11) is emitted for chrome-131+ targets (see the erratum under the table).
 
 ---
 
@@ -270,7 +296,7 @@ These are the byte-level and behavioral fields most likely to diverge between a 
 
 3. **Cross-layer consistency.** A `sec-ch-ua: "Chrome";v="131"` with a JA4 of Chrome 110 is an instant flag [5][6]. Pin the TLS fingerprint, H2 SETTINGS, header order, and `sec-ch-ua` to the **same browser build** and re-pin on every browser release.
 
-4. **ALPS.** curl-impersonate emits the Application-Layer Protocol Settings extension for Chrome targets [33]. We currently do not. Confirm whether current Chrome ALPS presence is expected by major detectors and add it if so.
+4. **ALPS.** curl-impersonate emits the Application-Layer Protocol Settings extension for Chrome targets [33]. Our stack emits it too for chrome-131+ targets (extension 17613; see the §3 erratum). Remaining: confirm whether current Chrome ALPS presence is expected by major detectors.
 
 5. **HTTP/2 full preface + first request frame sequence.** Capture our output next to a real Chrome netlog/Wireshark dump for the **same request** and diff the frame types, order, and values — SETTINGS, WINDOW_UPDATE, PRIORITY, HEADERS (incl. padding), DATA. Automate this as a regression test.
 
