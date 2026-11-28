@@ -9,6 +9,13 @@
  * pumps bytes both ways with explicit backpressure (pause the source socket
  * when `write()` buffers, resume on drain).
  *
+ * Half-close: both sockets run with `allowHalfOpen`, and a FIN received in
+ * one direction is forwarded as an `end()` on that direction only — the
+ * other direction keeps flowing until it sees its own FIN. The pair is
+ * closed (and the close recorded exactly once) only when both sockets are
+ * fully closed; a socket that closes without a graceful FIN (abort, error)
+ * tears the whole pair down immediately.
+ *
  * Byte transparency is a hard contract: the recording is only useful as a
  * fingerprint fixture if the forwarded bytes are exactly the recorded bytes.
  */
@@ -30,6 +37,10 @@ export interface RecordingRelayOptions {
 interface RelayedPair {
     readonly client: Socket;
     readonly upstream: Socket;
+    /** The client side sent a FIN (graceful `end` observed). */
+    clientEnded: boolean;
+    /** The server side sent a FIN (graceful `end` observed). */
+    upstreamEnded: boolean;
     closeRecorded: boolean;
 }
 
@@ -63,7 +74,9 @@ export class RecordingRelay {
     /** Start listening on 127.0.0.1 and resolve once the port is bound. */
     public static start(options: RecordingRelayOptions): Promise<RecordingRelay> {
         return new Promise((resolve, reject) => {
-            const server = createServer({ allowHalfOpen: false });
+            // allowHalfOpen keeps the accepted socket writable after the
+            // client's FIN — the server->client direction must keep flowing.
+            const server = createServer({ allowHalfOpen: true });
             server.on("error", reject);
             server.listen(options.port ?? 0, CAPTURE_BIND_HOST, () => {
                 const address = server.address();
@@ -101,8 +114,16 @@ export class RecordingRelay {
         }
         const connection = ++this.connectionCounter;
         const recorder = this.recorder;
-        const upstream = tcpConnect({ host: CAPTURE_BIND_HOST, port: this.tlsPort });
-        const pair: RelayedPair = { client: clientSocket, upstream, closeRecorded: false };
+        // allowHalfOpen on the upstream too: the server's FIN must not close
+        // the client->server direction automatically.
+        const upstream = tcpConnect({ host: CAPTURE_BIND_HOST, port: this.tlsPort, allowHalfOpen: true });
+        const pair: RelayedPair = {
+            client: clientSocket,
+            upstream,
+            clientEnded: false,
+            upstreamEnded: false,
+            closeRecorded: false,
+        };
 
         this.activePairs.add(pair);
 
@@ -122,22 +143,53 @@ export class RecordingRelay {
         });
         clientSocket.on("drain", () => upstream.resume());
 
-        // Teardown: either side closing (client abort, server close, TLS
-        // close) or erroring destroys both sockets and records the close
-        // exactly once per connection.
-        const teardown = (): void => {
-            if (!pair.closeRecorded) {
-                pair.closeRecorded = true;
-                recorder.recordConnectionClosed(connection);
-                this.activePairs.delete(pair);
-            }
+        // Half-close contract: a FIN in one direction ends only that
+        // direction — the peer keeps receiving until its own FIN — and the
+        // close is recorded exactly once, only once BOTH sockets are fully
+        // closed. A socket that closes without a graceful end (abort, RST,
+        // error) tears the whole pair down.
+        const recordClosedOnce = (): void => {
+            if (pair.closeRecorded) return;
+            pair.closeRecorded = true;
+            recorder.recordConnectionClosed(connection);
+            this.activePairs.delete(pair);
+        };
+        const destroyBoth = (): void => {
+            recordClosedOnce();
             clientSocket.destroy();
             upstream.destroy();
         };
-        clientSocket.on("close", teardown);
-        upstream.on("close", teardown);
-        clientSocket.on("error", teardown);
-        upstream.on("error", teardown);
+
+        let clientClosed = false;
+        let upstreamClosed = false;
+
+        clientSocket.on("end", () => {
+            pair.clientEnded = true;
+            upstream.end();
+        });
+        upstream.on("end", () => {
+            pair.upstreamEnded = true;
+            clientSocket.end();
+        });
+
+        clientSocket.on("close", () => {
+            if (!pair.clientEnded) {
+                destroyBoth();
+                return;
+            }
+            clientClosed = true;
+            if (upstreamClosed) recordClosedOnce();
+        });
+        upstream.on("close", () => {
+            if (!pair.upstreamEnded) {
+                destroyBoth();
+                return;
+            }
+            upstreamClosed = true;
+            if (clientClosed) recordClosedOnce();
+        });
+        clientSocket.on("error", destroyBoth);
+        upstream.on("error", destroyBoth);
     }
 
     /**

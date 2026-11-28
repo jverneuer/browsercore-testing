@@ -4,7 +4,8 @@
  * Contract under test: byte transparency (forwarded bytes == recorded bytes
  * == received bytes, both directions, order preserved), per-connection
  * recording separation, close/abort handling (client abort, server close,
- * TLS close) and backpressure (a slow reader must not lose or corrupt data).
+ * TLS close), half-close propagation (a FIN in one direction ends only that
+ * direction) and backpressure (a slow reader must not lose or corrupt data).
  */
 
 import { describe, expect, it } from "vitest";
@@ -18,6 +19,8 @@ import type { RecordingEvent, SegmentEvent } from "../../tools/capture/types.js"
 interface TcpSink {
     readonly port: number;
     readonly receivedByConnection: Buffer[][];
+    /** Whether each accepted connection saw a FIN from its peer. */
+    readonly endedByConnection: boolean[];
     sendToLastConnection(bytes: Uint8Array): void;
     closeLastConnection(): void;
     /** Pause/resume reading on every accepted socket (backpressure control). */
@@ -26,16 +29,21 @@ interface TcpSink {
     stop(): Promise<void>;
 }
 
-function startSink(options: { paused?: boolean } = {}): Promise<TcpSink> {
+function startSink(options: { paused?: boolean; allowHalfOpen?: boolean } = {}): Promise<TcpSink> {
     const receivedByConnection: Buffer[][] = [];
+    const endedByConnection: boolean[] = [];
     const sockets: Socket[] = [];
-    const server: Server = createTcpServer((socket) => {
+    const server: Server = createTcpServer({ allowHalfOpen: options.allowHalfOpen === true }, (socket) => {
         const index = receivedByConnection.length;
         receivedByConnection.push([]);
+        endedByConnection.push(false);
         sockets.push(socket);
         if (options.paused === true) socket.pause();
         socket.on("data", (chunk: Buffer) => {
             receivedByConnection[index]!.push(Buffer.from(chunk));
+        });
+        socket.on("end", () => {
+            endedByConnection[index] = true;
         });
     });
     return new Promise((resolve, reject) => {
@@ -49,6 +57,7 @@ function startSink(options: { paused?: boolean } = {}): Promise<TcpSink> {
             resolve({
                 port: address.port,
                 receivedByConnection,
+                endedByConnection,
                 sendToLastConnection: (bytes) => sockets[sockets.length - 1]!.write(bytes),
                 closeLastConnection: () => sockets[sockets.length - 1]!.end(),
                 pauseReading: () => {
@@ -113,9 +122,9 @@ function writeAll(socket: Socket, bytes: Uint8Array): Promise<void> {
 }
 
 /** Open a raw TCP connection to the relay and wait for it to be established. */
-function connectRaw(port: number): Promise<Socket> {
+function connectRaw(port: number, options: { allowHalfOpen?: boolean } = {}): Promise<Socket> {
     return new Promise((resolve, reject) => {
-        const socket = tcpConnect({ host: "127.0.0.1", port });
+        const socket = tcpConnect({ host: "127.0.0.1", port, allowHalfOpen: options.allowHalfOpen === true });
         socket.on("connect", () => resolve(socket));
         socket.on("error", reject);
     });
@@ -328,6 +337,91 @@ describe("RecordingRelay", () => {
 
             await waitFor(() => relay.activeConnections === 0);
             expect(recorder.recordedEvents.some((e) => e.type === "connectionClosed")).toBe(true);
+        } finally {
+            await relay.stop();
+            await sink.stop();
+        }
+    });
+
+    it("client half-close ends only the client direction; the server keeps writing", async () => {
+        // The sink must run half-open too: with Node's default behavior a
+        // server socket auto-ends its writable side upon FIN, which would
+        // hide exactly the behavior under test (writing after the client's
+        // FIN — the reviewer's truncation probe).
+        const sink = await startSink({ allowHalfOpen: true });
+        const recorder = freshRecorder();
+        const relay = await RecordingRelay.start({ tlsPort: sink.port, recorder });
+        try {
+            const client = await connectRaw(relay.port);
+            const request = Buffer.from("CLIENT-FULL-REQUEST");
+            await writeAll(client, request);
+            await waitFor(() => (sink.receivedByConnection[0] ?? []).reduce((s, c) => s + c.length, 0) >= request.length);
+
+            // Client half-closes: FIN forwards to the server, but the pair
+            // stays open — no connectionClosed may be recorded yet.
+            const sinkSawFin = waitFor(() => sink.endedByConnection[0] === true);
+            client.end();
+            await sinkSawFin;
+            expect(relay.activeConnections).toBe(1);
+            expect(recorder.recordedEvents.some((e) => e.type === "connectionClosed")).toBe(false);
+
+            // The server writes AFTER the client's FIN: every byte must be
+            // recorded and forwarded byte-exactly (half-close truncation).
+            const response = Buffer.concat([Buffer.alloc(32 * 1024, 0x5c), Buffer.from("AFTER-FIN-FLIGHT")]);
+            const drained = drain(client, response.length);
+            sink.sendToLastConnection(response);
+            const received = await drained;
+            expect(received.equals(response)).toBe(true);
+            expect(concatSegments(segmentsOf(recorder.recordedEvents, "S->C")).equals(response)).toBe(true);
+
+            // Still open: only the client direction has finished.
+            expect(relay.activeConnections).toBe(1);
+
+            // The connection closes only once both sides finished: the
+            // server FIN completes the pair, recorded exactly once.
+            sink.closeLastConnection();
+            await waitFor(() => relay.activeConnections === 0);
+            expect(recorder.recordedEvents.filter((e) => e.type === "connectionClosed")).toHaveLength(1);
+            expect(concatSegments(segmentsOf(recorder.recordedEvents, "C->S")).equals(request)).toBe(true);
+        } finally {
+            await relay.stop();
+            await sink.stop();
+        }
+    });
+
+    it("server half-close ends only the server direction; the client keeps writing", async () => {
+        const sink = await startSink({ allowHalfOpen: true });
+        const recorder = freshRecorder();
+        const relay = await RecordingRelay.start({ tlsPort: sink.port, recorder });
+        try {
+            // The raw client must run half-open as well: a default socket
+            // auto-closes on FIN and could not send after the server's FIN.
+            const client = await connectRaw(relay.port, { allowHalfOpen: true });
+            const serverFlight = Buffer.from("SERVER-HALF-CLOSES-HERE");
+            const drained = drain(client, serverFlight.length);
+            // Wait for the relay's upstream to be accepted by the sink so
+            // the sink socket exists before writing.
+            await waitFor(() => sink.receivedByConnection.length >= 1);
+            sink.sendToLastConnection(serverFlight);
+            sink.closeLastConnection(); // server FIN (readable side stays open)
+            const received = await drained;
+            expect(received.equals(serverFlight)).toBe(true);
+            expect(recorder.recordedEvents.some((e) => e.type === "connectionClosed")).toBe(false);
+
+            // The client writes AFTER the server's FIN: byte-exact delivery.
+            const lateRequest = Buffer.concat([Buffer.from("CLIENT-AFTER-SERVER-FIN-"), Buffer.alloc(16 * 1024, 0x3d)]);
+            await writeAll(client, lateRequest);
+            await waitFor(() => (sink.receivedByConnection[0] ?? []).reduce((s, c) => s + c.length, 0) >= lateRequest.length);
+            expect(Buffer.concat(sink.receivedByConnection[0] ?? []).equals(lateRequest)).toBe(true);
+            expect(concatSegments(segmentsOf(recorder.recordedEvents, "C->S")).equals(lateRequest)).toBe(true);
+            expect(relay.activeConnections).toBe(1);
+
+            // The client FIN completes the pair: closed and recorded once.
+            const sinkSawFin = waitFor(() => sink.endedByConnection[0] === true);
+            client.end();
+            await sinkSawFin;
+            await waitFor(() => relay.activeConnections === 0);
+            expect(recorder.recordedEvents.filter((e) => e.type === "connectionClosed")).toHaveLength(1);
         } finally {
             await relay.stop();
             await sink.stop();
