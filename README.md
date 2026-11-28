@@ -91,9 +91,9 @@ package API). Requirements and limits:
   never run in CI. Tests exercise it with a fake TLS/H2 client instead, and
   the real-Chrome suite is env-gated (`CAPTURE_LIVE_CHROME=1`) and skips
   cleanly when the binary or the env var is absent.
-- **Recording only, for now**: normalization into order-invariant,
-  GREASE-masked conformance fixtures and the fixture writer come later —
-  the recordings produced here are their input.
+- **Recording only**: normalization into order-invariant, GREASE-masked
+  conformance fixtures and the fixture writer are not part of the harness —
+  the recordings it produces are their input.
 
 ## Public API
 

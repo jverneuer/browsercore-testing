@@ -7,8 +7,9 @@ self-describing recording format with a full provenance manifest.
 
 This directory is a **local ritual, not published**: it is not part of the npm
 package (`files`), it is not covered by the coverage gate (which measures
-`src/**`), and CI never launches Chrome. Typechecking of these files happens
-transitively through the tests in `tests/capture/`.
+`src/**`), and CI never launches Chrome. The lint gate scans `src/` and
+`tools/` together (`oxlint --type-aware src/ tools/`); typechecking of these
+files happens transitively through the tests in `tests/capture/`.
 
 ## Layout
 
@@ -16,7 +17,7 @@ transitively through the tests in `tests/capture/`.
 | --- | --- |
 | `types.ts` | Recording format + manifest types (`RECORDING_FORMAT_VERSION`) |
 | `recorder.ts` | `CaptureRecorder` — JSONL events, stream sha256, manifest builder |
-| `recording-relay.ts` | `RecordingRelay` — byte-transparent TCP tap on 127.0.0.1 |
+| `recording-relay.ts` | `RecordingRelay` — byte-transparent TCP tap on 127.0.0.1, half-close aware |
 | `capture-server.ts` | `CaptureServer` — local TLS 1.3 + HTTP/2 (ALPN h2,http/1.1) |
 | `cert-rsa.ts` | `generateRsaSelfSignedCert` — throwaway RSA-2048 cert (ECDSA fails against real Chrome on this Node/OpenSSL; keys are never committed) |
 | `launch-chrome.ts` | Hermetic Chrome flag set + spawn/version detection |
@@ -66,11 +67,25 @@ CAPTURE_LIVE_CHROME=1 npx vitest run tests/capture/live-chrome.test.ts
 CAPTURE_CHROME_BIN=/path/to/chrome CAPTURE_LIVE_CHROME=1 npx vitest run tests/capture/live-chrome.test.ts
 ```
 
-## What it does NOT do yet
+## Scope
 
-Recording only. Normalisation (GREASE/randomized-field masking, extension
-order canonicalisation), fixture writing and conformance tests come later;
-the recordings produced here are their input.
+Recording only. The harness records relayed raw bytes and server-side decoded
+events into `recording.jsonl` plus `capture.manifest.json`; normalisation
+(GREASE/randomized-field masking, extension-order canonicalisation), fixture
+writing and conformance tests are not part of this directory — the recordings
+produced here are their input. The harness writes recordings; nothing here
+reads or validates them.
+
+## Errors
+
+The harness raises typed `CaptureError`s (`errors.ts`) with exactly three
+codes; callers branch on `code`, never on message text:
+
+| Code | Meaning |
+| --- | --- |
+| `chrome-version-detection-failed` | `<binary> --version` printed no `X.Y.Z.W` version |
+| `chrome-spawn-failed` | the spawn after version detection failed (child-process `error`, e.g. binary vanished or became unexecutable) |
+| `harness-already-finished` | `finish()` was called twice on one harness |
 
 ## Capture hygiene (hard rules baked into the flags)
 
