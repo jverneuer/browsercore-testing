@@ -4,16 +4,19 @@
 [![npm version](https://img.shields.io/npm/v/@browsercore/testing)](https://www.npmjs.com/package/@browsercore/testing)
 [![CI](https://img.shields.io/github/actions/workflow/status/jverneuer/browsercore-testing/ci.yml?label=ci)](https://github.com/jverneuer/browsercore-testing/actions/workflows/ci.yml)
 
-Protocol verification: RFC compliance tests, browser golden packet captures,
+Protocol verification: RFC compliance tests, golden packet captures,
 integration tests, and benchmarking. In short, it compares what our packages put
-on the wire against what real browsers actually put there. Nothing in this
-package ever runs in production, it just keeps the ones that do honest.
+on the wire against the pinned browser targets those bytes impersonate —
+profile definitions and wire captures validated against the tls.peet.ws oracle.
+Nothing in this package ever runs in production, it just keeps the ones that do
+honest.
 
 ## Responsibility
 
-Verify that the protocol stacks produce byte-identical output to real browsers
-(RFC compliance) and measure their performance (benchmarking). Depends on every
-other `@browsercore/*` package but is NOT required by them. It's purely a test/QA tool.
+Verify that the protocol stacks produce byte-identical output to their pinned
+browser profiles (RFC compliance) and measure their performance (benchmarking).
+Depends on every other `@browsercore/*` package but is NOT required by them.
+It's purely a test/QA tool.
 
 ## What it does
 
@@ -43,14 +46,19 @@ interoperability:
 
 In short:
 
-- **Golden packet testing**: load `.bin` captures recorded from real browsers
-  (Chrome 140 (tls, http2), Firefox 128 (tls)) and compare our generated TLS
-  ClientHellos, HTTP/2 SETTINGS/HEADERS frames, etc. against them. Safari 18,
-  Edge 140, and Firefox 135 captures are not yet collected.
+- **Golden packet testing**: load `.bin` captures generated with
+  curl-impersonate / curl_cffi against the `tls.peet.ws` oracle — wire
+  captures exist for chrome-131, firefox-133, and safari-17 — and compare our
+  generated TLS ClientHellos, HTTP/2 SETTINGS/HEADERS frames, etc. against
+  them. None was recorded from a real browser; the chrome-140 and firefox-128
+  TLS ClientHello bins are synthetic 96-byte test fixtures (see
+  [captures/README.md](captures/README.md)). Safari 18, Edge 140, and Firefox
+  135 captures are not yet collected.
 - **RFC compliance**: run focused test suites for TLS 1.3 (RFC 8446), HTTP/2
-  (RFC 9113), HTTP/1.1 (RFC 9110). These are currently stubs that throw.
-- **Benchmarking**: measure handshake latency and request throughput at
-  p50/p95/p99. These are currently stubs that throw.
+  (RFC 9113), HTTP/1.1 (RFC 9110) — deterministic checks against the golden
+  captures and profile definitions, no live network.
+- **Benchmarking**: measure ClientHello fingerprint and golden-comparison
+  latency at p50/p95/p99.
 
 ## Public API
 
@@ -66,13 +74,13 @@ import {
 const result = compareAgainstGolden(myClientHello, "chrome-140:client-hello:1" as never);
 console.log(result.matches);
 
-// Run the TLS RFC compliance suite (stub, throws until implemented):
-// const tlsResult = runTlsCompliance();
-// console.log(tlsResult.pass);
+// Run the TLS RFC compliance suite (deterministic, no live network):
+const tlsResult = runTlsCompliance();
+console.log(tlsResult.pass);
 
-// Benchmark a TLS handshake over 100 iterations (stub, throws until implemented):
-// const stats = benchmarkTlsHandshake(100);
-// console.log("p99:", stats.p99, "ms");
+// Benchmark ClientHello fingerprinting over 100 iterations:
+const stats = benchmarkTlsHandshake(100);
+console.log("p99:", stats.p99, "ms");
 
 // Fingerprint a ClientHello and an HTTP/2 connection (Cat 4):
 import { computeJa3, buildAkamaiFingerprint } from "@browsercore/testing";

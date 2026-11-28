@@ -28,7 +28,7 @@ export interface RealBrowserOptions {
  *
  * `capture()` resolves a stored capture for the profile; `fingerprint()`
  * derives a {@link Fingerprint} from the captured bytes (only TLS
- * ClientHellos are fingerprinted — other protocols return a stub).
+ * ClientHellos are fingerprinted — other protocols throw).
  */
 export class RealBrowserCaptureProvider implements ReferenceProvider {
     public readonly kind: ReferenceProviderKind = { kind: "real-browser" } as const;
@@ -47,7 +47,8 @@ export class RealBrowserCaptureProvider implements ReferenceProvider {
     }
 
     async capture(profile: ProfileId, _url: string): Promise<GoldenCapture> {
-        void _url;
+        // `_url` is part of the ReferenceProvider interface; captures are
+        // url-independent (one recorded capture per profile).
         const manifest = await import("../captures/manifest.js");
         const entry = manifest.captures.find((c) => c.meta.profile === profile);
         if (entry === undefined) {

@@ -94,7 +94,6 @@ export class CurlImpersonateProvider implements ReferenceProvider {
         const profileFlag = `--${String(profile)}`;
         const args = [profileFlag, "--dump-traffic", ...this.extraArgs, url];
         let stdout: string;
-        let stderr: string;
         try {
             const out = await runExecFile(this.command, args, {
                 timeout: 30_000,
@@ -102,7 +101,6 @@ export class CurlImpersonateProvider implements ReferenceProvider {
                 encoding: "utf8",
             });
             stdout = out.stdout;
-            stderr = out.stderr;
         } catch (e) {
             const cause = e instanceof Error ? e : new Error(String(e));
             throw new ReferenceError(
@@ -110,7 +108,8 @@ export class CurlImpersonateProvider implements ReferenceProvider {
                 { cause },
             );
         }
-        void stderr;
+        // stderr is intentionally not surfaced: a failed run throws with the
+        // cause attached above, and a successful dump needs only stdout.
         const bytes = parseDumpOutput(stdout);
         return {
             id: `${profile}/tls/client_hello` as GoldenCapture["id"],

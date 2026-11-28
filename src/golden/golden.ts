@@ -66,7 +66,7 @@ export function parseCaptureMeta(raw: unknown, captureId: string): CaptureMeta {
     const obj = raw as Record<string, unknown>;
 
     const source = obj["source"];
-    if (source !== "curl-impersonate" && source !== "real-browser") {
+    if (source !== "curl-impersonate" && source !== "real-browser" && source !== "synthetic-fixture") {
         throw new TestingError(
             `Capture meta for ${captureId} has invalid source: ${String(source)}`,
         );
@@ -188,7 +188,11 @@ export function loadGolden(captureId: CaptureId): GoldenCapture {
     const parsed = parseCaptureMeta(meta, captureId);
     return {
         id: captureId,
-        source: parsed.source === "curl-impersonate" ? parseSource(parsed.profile) : "chrome-140",
+        // The GoldenCapture.source is the browser-target FAMILY tag (chrome-140,
+        // firefox-135, …), derived from the profile for both impersonation wire
+        // captures and synthetic fixtures. "real-browser" keeps its pinned
+        // placeholder until a genuine browser capture exists.
+        source: parsed.source === "real-browser" ? "chrome-140" : parseSource(parsed.profile),
         protocol: parsed.protocol,
         bytes,
         description: parsed.description,

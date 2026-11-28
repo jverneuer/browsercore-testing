@@ -31,7 +31,9 @@ describe("loadGolden / loadCaptureMeta", () => {
 
     it("loads the sidecar meta with its randomized fields", () => {
         const meta = loadCaptureMeta(CHROME_CLIENT_HELLO);
-        expect(meta.source).toBe("curl-impersonate");
+        // chrome-140/tls is the hand-authored 96-byte fixture (never captured
+        // from a wire) — its sidecar must say so, not "curl-impersonate".
+        expect(meta.source).toBe("synthetic-fixture");
         expect(meta.profile).toBe("chrome-140");
         expect(meta.protocol).toBe("tls");
         expect(meta.record).toBe("client_hello");
@@ -106,6 +108,15 @@ describe("parseCaptureMeta validation", () => {
         const parsed = parseCaptureMeta(valid, CHROME_CLIENT_HELLO);
         expect(parsed.source).toBe("curl-impersonate");
         expect(parsed.protocol).toBe("tls");
+    });
+
+    it("accepts the synthetic-fixture source (hand-authored test bytes)", () => {
+        // "synthetic-fixture" marks the chrome-140 / firefox-128 96-byte
+        // ClientHello stubs — hand-maintained bytes, never captured from any
+        // wire. The loader and validator must accept it like the other
+        // members; an unknown source is still rejected below.
+        const parsed = parseCaptureMeta({ ...valid, source: "synthetic-fixture" }, CHROME_CLIENT_HELLO);
+        expect(parsed.source).toBe("synthetic-fixture");
     });
 
     it("rejects a non-object", () => {

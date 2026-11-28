@@ -1,5 +1,5 @@
 {
-  "source": "curl-impersonate",
+  "source": "synthetic-fixture",
   "profile": "test-no-extensions",
   "protocol": "tls",
   "record": "client_hello",

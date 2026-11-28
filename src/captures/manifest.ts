@@ -43,15 +43,17 @@ export const captures: readonly CaptureEntry[] = [
     entry(
         "chrome-140/tls/client_hello.bin",
         {
-            source: "curl-impersonate",
+            source: "synthetic-fixture",
             profile: id("chrome-140"),
             protocol: "tls",
             record: "client_hello",
             description:
-                "TLS 1.3 ClientHello from curl-impersonate --chrome-140.",
+                "Synthetic 96-byte ClientHello test fixture, not a capture: 2 cipher suites, " +
+                "no GREASE, sequential client_random (captures/DIVERGENCE_REPORT.md §2.2). " +
+                "The client_random is masked during golden comparison; the file carries no " +
+                "ephemeral key.",
             randomizedFields: [
                 { byteOffset: 12, length: 32, reason: "random" },
-                { byteOffset: 49, length: 32, reason: "ephemeral_key" },
             ],
             createdAt: "2026-08-02T00:00:00Z",
         },
@@ -75,25 +77,29 @@ export const captures: readonly CaptureEntry[] = [
     entry(
         "firefox-128/tls/client_hello.bin",
         {
-            source: "curl-impersonate",
+            source: "synthetic-fixture",
             profile: id("firefox-128"),
             protocol: "tls",
             record: "client_hello",
             description:
-                "TLS 1.3 ClientHello from curl-impersonate --firefox-128.",
+                "Synthetic 96-byte ClientHello test fixture, not a capture: 2 cipher suites, " +
+                "no GREASE, sequential client_random (captures/DIVERGENCE_REPORT.md §2.2). " +
+                "The client_random is masked during golden comparison; the file carries no " +
+                "ephemeral key.",
             randomizedFields: [
                 { byteOffset: 12, length: 32, reason: "random" },
-                { byteOffset: 49, length: 32, reason: "ephemeral_key" },
             ],
             createdAt: "2026-08-02T00:00:00Z",
         },
     ),
-    // ── REAL wire captures (curl-impersonate, oracle-verified) ──────────────
-    // Byte-for-byte real ClientHellos with oracle-verified fingerprints
-    // (tls.peet.ws/api/all reference JSONs sit beside each capture). Unlike
-    // the synthetic stubs above, these are what golden comparisons should
-    // run against. Registered 0.2.5 — they existed on disk since August but
-    // loadCaptures() never surfaced them.
+    // ── curl-impersonate wire captures (oracle-verified) ───────────────────
+    // Recorded from curl-impersonate's chrome-131 / firefox-133 / safari-17
+    // profiles via the curl_cffi probe of tls.peet.ws (DIVERGENCE_REPORT.md);
+    // fingerprints verified against the tls.peet.ws/api/all oracle (reference
+    // JSONs sit beside each capture). NOT recorded from a real browser.
+    // Unlike the synthetic fixtures above, these are what golden comparisons
+    // should run against. Registered 0.2.5 — they existed on disk since
+    // August but loadCaptures() never surfaced them.
     entry(
         "chrome-131/tls/client_hello.bin",
         {

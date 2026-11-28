@@ -121,8 +121,10 @@ describe("loadGolden — meta-read catch (branch 23, both locations)", () => {
 
 describe("loadGolden — source ternary, real-browser branch (branch 24)", () => {
     it("returns \"chrome-140\" when the sidecar source is real-browser", () => {
-        // parsed.source === "real-browser" → ternary else branch → "chrome-140"
-        // (and parseSource is NOT called).
+        // parsed.source === "real-browser" → ternary true branch → the pinned
+        // "chrome-140" placeholder (and parseSource is NOT called).
+        // "curl-impersonate" and "synthetic-fixture" both take the else
+        // branch, deriving the family tag from the profile instead.
         installMock({ kind: "ok", bytes: BIN_BYTES }, { kind: "ok", json: meta("real-browser", "chrome-140") });
         const capture = loadGolden(CHROME);
         expect(capture.source).toBe("chrome-140");

@@ -234,7 +234,8 @@ export function parseClientHello(buf: Uint8Array): ParsedClientHello {
         o = extEnd;
     }
 
-    void o; // body fully consumed; trailing bytes (next record) ignored.
+    // The body is fully consumed here; `o` is not read further because any
+    // trailing bytes belong to the next record and are ignored.
 
     return {
         handshakeTypeOffset: start,
@@ -280,9 +281,10 @@ export function parseSniHostname(hello: ParsedClientHello): string | null {
     const ext = findExtension(hello, EXT.SERVER_NAME);
     if (ext === undefined || ext.data.length < 3) return null;
     let o = 0;
-    const listLen = readUint16(ext.data, o);
+    // The 2-byte server_name_list length prefix is skipped unvalidated:
+    // entry bounds are enforced against ext.data below, which is stricter
+    // than trusting the embedded length.
     o += 2;
-    void listLen;
     while (o + 3 <= ext.data.length) {
         const nameType = ext.data[o]!;
         const nameLen = readUint16(ext.data, o + 1);
@@ -306,9 +308,10 @@ export function parseAlpnProtocols(hello: ParsedClientHello): readonly string[] 
     const ext = findExtension(hello, EXT.APPLICATION_LAYER_PROTOCOL_NEGOTIATION);
     if (ext === undefined || ext.data.length < 1) return [];
     let o = 0;
-    const listLen = readUint16(ext.data, o);
+    // The 2-byte protocol_name_list length prefix is skipped unvalidated:
+    // entry bounds are enforced against ext.data below, which is stricter
+    // than trusting the embedded length.
     o += 2;
-    void listLen;
     const protocols: string[] = [];
     while (o + 1 <= ext.data.length) {
         const nameLen = ext.data[o]!;

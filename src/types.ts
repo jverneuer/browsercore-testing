@@ -3,7 +3,7 @@
  *
  * Protocol verification: RFC compliance tests, browser golden packet captures,
  * integration tests, and benchmarking. Compares generated packets against
- * captures from real browsers.
+ * oracle-validated impersonation captures and synthetic fixtures.
  */
 
 import type { ProfileId } from "@browsercore/profiles";
@@ -44,7 +44,7 @@ export interface TestResult {
     readonly diff?: string;
 }
 
-/** A golden packet capture recorded from a real browser. */
+/** A golden packet capture: oracle-validated impersonation output, or a synthetic fixture. */
 export interface GoldenCapture {
     readonly id: CaptureId;
     readonly source: CaptureSource;
@@ -137,7 +137,13 @@ export interface RandomizedField {
 
 /** Metadata describing a stored golden capture (sidecar to its `.bin`). */
 export interface CaptureMeta {
-    readonly source: "curl-impersonate" | "real-browser";
+    /**
+     * Who authored the bytes: "curl-impersonate" for wire captures generated
+     * by an impersonation target, "synthetic-fixture" for hand-authored test
+     * bytes (the chrome-140 / firefox-128 96-byte ClientHello stubs — never
+     * captured from any wire), "real-browser" for genuine browser captures.
+     */
+    readonly source: "curl-impersonate" | "real-browser" | "synthetic-fixture";
     readonly profile: ProfileId;
     readonly protocol: CaptureProtocol;
     readonly record: "client_hello" | "settings" | "headers" | "server_hello";

@@ -17,7 +17,10 @@
  *   X25519MLKEM768 hybrid key-share group in @browsercore/crypto 0.2.5 /
  *   @browsercore/tls 0.4.13)
  * - ECDH via node:crypto.ECDH
- * - Signatures via node:crypto.createVerify
+ * - Signatures via node:crypto.createVerify (RSA schemes pin PKCS1-v1_5 or
+ *   PSS padding per RFC 8446 §4.2.3; Ed25519 via node:crypto.verify with a
+ *   null digest — EdDSA is never pre-hashed); unknown schemes throw
+ *   UnsupportedSignatureSchemeError
  * - Random bytes via node:crypto.randomBytes
  *
  * The production provider uses the same primitives — this double exists only
@@ -25,6 +28,7 @@
  */
 
 import {
+    constants as cryptoConstants,
     createCipheriv,
     createDecipheriv,
     createECDH,
@@ -33,6 +37,7 @@ import {
     createVerify,
     hkdfSync,
     randomBytes,
+    verify as nodeVerify,
 } from "node:crypto";
 import type {
     CryptoProvider,
@@ -43,6 +48,8 @@ import type {
     X25519KeyPair,
 } from "@browsercore/crypto";
 import { NobleMlKem768Backend, NobleX25519Backend } from "@browsercore/crypto";
+import { UnsupportedSignatureSchemeError } from "../errors.js";
+import { assertNever } from "../utils.js";
 
 const noble = new NobleX25519Backend();
 const mlkem = new NobleMlKem768Backend();
@@ -237,12 +244,42 @@ export const nodeCryptoProvider: CryptoProvider = {
     },
 
     verifySignature(scheme: string, publicKey: Uint8Array, signature: Uint8Array, data: Uint8Array): boolean {
-        const verifier = createVerify(verificationHash(scheme));
+        // Ed25519 is pure EdDSA: the message is signed directly and MUST NOT
+        // be pre-hashed (RFC 8032) — node:crypto takes a null digest for it.
+        // Routing it through createVerify would double-hash and every real
+        // Ed25519 signature would fail to verify.
+        if (scheme === "ed25519") {
+            return nodeVerify(
+                null,
+                toBuf(data),
+                { key: toBuf(publicKey), format: "der", type: "spki" },
+                toBuf(signature),
+            );
+        }
+        const recipe = SIGNATURE_RECIPES[scheme];
+        if (recipe === undefined) {
+            // A scheme outside the table is a caller bug, not a mismatch:
+            // silently defaulting the digest (the previous behavior) made
+            // every unknown scheme "verify" against the wrong hash.
+            throw new UnsupportedSignatureSchemeError(scheme);
+        }
+        const verifier = createVerify(recipe.hash);
         verifier.update(toBuf(data));
-        return verifier.verify(
-            { key: toBuf(publicKey), format: "der", type: "spki" },
-            toBuf(signature),
-        );
+        // Literal types pinned so the spread into the verify options object
+        // keeps matching node's VerifyPublicKeyInput ("der" | "pem", not string).
+        const key: { key: Buffer; format: "der"; type: "spki" } = {
+            key: toBuf(publicKey),
+            format: "der",
+            type: "spki",
+        };
+        if (recipe.rsaPadding === undefined) {
+            return verifier.verify(key, toBuf(signature));
+        }
+        // RSA schemes MUST pin the padding to the one the scheme name
+        // promises. Without it node:crypto defaults to PKCS1 v1.5, which
+        // accepted v1.5 signatures under rsa_pss_* names — a signature no
+        // TLS 1.3 peer would ever send.
+        return verifier.verify({ ...key, ...verifyOptions(recipe.rsaPadding) }, toBuf(signature));
     },
 
     aesEcbEncrypt(key: Uint8Array, block: Uint8Array): Uint8Array {
@@ -257,20 +294,49 @@ export const nodeCryptoProvider: CryptoProvider = {
 };
 
 /**
- * Map a TLS signature-scheme name to a node:crypto verification hash.
- * Only the schemes the test suite exercises are covered.
+ * How an RSA scheme's signature is padded (RFC 8446 §4.2.3): `pkcs1` is
+ * RSASSA-PKCS1-v1_5 (rsa_pkcs1_* schemes); `pss` is RSASSA-PSS with MGF1
+ * and salt length equal to the digest length (rsa_pss_rsae_* schemes —
+ * 32/48/64 for sha256/384/512).
  */
-function verificationHash(scheme: string): string {
-    switch (scheme) {
-        case "ecdsa_secp256r1_sha256":
-        case "rsa_pss_rsae_sha256":
-        case "rsa_pkcs1_sha256":
-            return "sha256";
-        case "ecdsa_secp384r1_sha384":
-        case "rsa_pss_rsae_sha384":
-        case "rsa_pkcs1_sha384":
-            return "sha384";
+type RsaPadding =
+    | { readonly kind: "pkcs1" }
+    | { readonly kind: "pss"; readonly saltLength: number };
+
+/** Per-scheme verification recipe: pre-hash digest + RSA padding, if any. */
+interface SignatureRecipe {
+    readonly hash: "sha256" | "sha384" | "sha512";
+    readonly rsaPadding?: RsaPadding;
+}
+
+/**
+ * Every TLS signature scheme this provider verifies, keyed by RFC 8446
+ * §4.2.3 scheme name. A scheme missing from this table throws
+ * {@link UnsupportedSignatureSchemeError} — never guess a digest.
+ */
+const SIGNATURE_RECIPES: Record<string, SignatureRecipe> = {
+    ecdsa_secp256r1_sha256: { hash: "sha256" },
+    ecdsa_secp384r1_sha384: { hash: "sha384" },
+    ecdsa_secp521r1_sha512: { hash: "sha512" },
+    rsa_pkcs1_sha256: { hash: "sha256", rsaPadding: { kind: "pkcs1" } },
+    rsa_pkcs1_sha384: { hash: "sha384", rsaPadding: { kind: "pkcs1" } },
+    rsa_pkcs1_sha512: { hash: "sha512", rsaPadding: { kind: "pkcs1" } },
+    rsa_pss_rsae_sha256: { hash: "sha256", rsaPadding: { kind: "pss", saltLength: 32 } },
+    rsa_pss_rsae_sha384: { hash: "sha384", rsaPadding: { kind: "pss", saltLength: 48 } },
+    rsa_pss_rsae_sha512: { hash: "sha512", rsaPadding: { kind: "pss", saltLength: 64 } },
+};
+
+/** Translate a recipe's padding family into node:crypto verify options. */
+function verifyOptions(padding: RsaPadding): { padding: number; saltLength?: number } {
+    switch (padding.kind) {
+        case "pkcs1":
+            return { padding: cryptoConstants.RSA_PKCS1_PADDING };
+        case "pss":
+            return {
+                padding: cryptoConstants.RSA_PKCS1_PSS_PADDING,
+                saltLength: padding.saltLength,
+            };
         default:
-            return "sha256";
+            return assertNever(padding);
     }
 }

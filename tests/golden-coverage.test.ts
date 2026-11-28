@@ -56,7 +56,10 @@ describe("loadGolden — firefox source derivation branch", () => {
 describe("loadCaptureMeta — happy path + missing sidecar", () => {
     it("loads the firefox sidecar meta", () => {
         const meta = loadCaptureMeta(FIREFOX);
-        expect(meta.source).toBe("curl-impersonate");
+        // firefox-128/tls is the hand-authored 96-byte fixture — the sidecar
+        // says "synthetic-fixture", and loadGolden still derives the browser
+        // family tag (firefox-135) for the GoldenCapture view.
+        expect(meta.source).toBe("synthetic-fixture");
         expect(meta.profile).toBe("firefox-128");
     });
 
