@@ -11,7 +11,13 @@ export { loadGolden, compareAgainstGolden } from "./golden/golden.js";
 export { runTlsCompliance, runHttp2Compliance, runHttp1Compliance } from "./rfc/rfcTests.js";
 export { benchmarkTlsHandshake, benchmarkHttp2Request } from "./bench/bench.js";
 
-export { GoldenMismatchError, TestingError, UnsupportedSignatureSchemeError } from "./errors.js";
+export {
+    CaptureNormalizerError,
+    GoldenMismatchError,
+    TestingError,
+    UnsupportedSignatureSchemeError,
+} from "./errors.js";
+export type { CaptureNormalizerErrorCode } from "./errors.js";
 
 export type {
     BenchStats,
@@ -157,3 +163,71 @@ export type {
 // defaults. Tests inject fakes through the interfaces.
 export { createFileSystem, createPath, NodeFileSystemProvider, NodePathProvider } from "./node-provider.js";
 export type { FileSystemProvider, PathProvider } from "./provider.js";
+
+// Capture normalisation — a recorded real-Chrome capture (tools/capture
+// output) becomes a normalized capture object: order-invariant, GREASE-masked
+// ClientHello structure with derived randomized-field masks, ordered H2
+// settings/headers without timing, and re-capture-stable provenance. The
+// recording format itself is the shared contract in
+// src/capture/recording-format.ts (the harness writes it, this reads it).
+export {
+    GREASE_SENTINEL,
+    NORMALIZED_CAPTURE_FORMAT_VERSION,
+    normalizeRecording,
+    normalizeRecordingText,
+    parseCaptureManifest,
+    parseRecordingJsonl,
+} from "./capture/normalize.js";
+export type {
+    NormalizedCapture,
+    NormalizedClientHello,
+    NormalizedClientHelloExtension,
+    NormalizedExtensionPayload,
+    NormalizedHttp2Request,
+    NormalizedHttp2Session,
+    NormalizedKeyShare,
+    NormalizedProvenance,
+    NormalizedTlsConnection,
+    ParsedRecording,
+    ValidatedCaptureManifest,
+} from "./capture/normalize.js";
+export {
+    TLS_CONTENT_TYPE,
+    parseTlsRecords,
+    reassembleHandshakeMessages,
+} from "./capture/parse-tls-records.js";
+export type {
+    ReassembledHandshakeMessage,
+    TlsContentType,
+    TlsRecord,
+} from "./capture/parse-tls-records.js";
+export { CLIENT_HELLO_EXTENSION_TYPE, parseClientHelloStructure } from "./capture/parse-clienthello.js";
+export type {
+    ClientHelloExtensionPayload,
+    ParsedClientHelloExtension,
+    ParsedClientHelloStructure,
+    ParsedKeyShareEntry,
+    ParsedPskBinder,
+    ParsedPskIdentity,
+} from "./capture/parse-clienthello.js";
+export {
+    CAPTURE_FILE_NAMES,
+    CAPTURE_HOSTNAME,
+    RECORDING_FORMAT_VERSION,
+} from "./capture/recording-format.js";
+export type {
+    CaptureManifest,
+    CaptureOutcome,
+    ChromeProvenance,
+    H2SettingEntry,
+    H2HeadersEvent,
+    H2RemoteSettingsEvent,
+    H2ServerErrorEvent,
+    KeylogLineEvent,
+    ConnectionClosedEvent,
+    RecordingEvent,
+    RecordingHeaderEvent,
+    SegmentEvent,
+    SessionIndex,
+    ConnectionIndex,
+} from "./capture/recording-format.js";

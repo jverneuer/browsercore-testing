@@ -91,9 +91,67 @@ package API). Requirements and limits:
   never run in CI. Tests exercise it with a fake TLS/H2 client instead, and
   the real-Chrome suite is env-gated (`CAPTURE_LIVE_CHROME=1`) and skips
   cleanly when the binary or the env var is absent.
-- **Recording only**: normalization into order-invariant, GREASE-masked
-  conformance fixtures and the fixture writer are not part of the harness —
-  the recordings it produces are their input.
+- **Recording only**: the fixture writer is not part of the harness — the
+  recordings it produces are the normaliser's input.
+
+## Capture normalisation
+
+`normalizeRecordingText` turns a recording into a **normalized capture
+object**: the stable shape conformance fixtures are built from. It lives in
+`src/capture/` and is exported from the package entry point; the recording
+format it reads is the same contract the harness writes
+(`src/capture/recording-format.ts`).
+
+```ts
+import { normalizeRecordingText } from "@browsercore/testing";
+
+const normalized = normalizeRecordingText(recordingJsonl, manifest);
+// { formatVersion, hostname, tls: [...], http2: [...], provenance }
+```
+
+What the normaliser guarantees:
+
+- **Completed captures only.** Any manifest whose `outcome.kind` is not
+  `"completed"` is refused with a `CaptureNormalizerError` (`code`
+  `"partial-recording"`); partial recordings are never normalized.
+- **Per-connection randomness is masked, not kept.** The client random, the
+  TLS 1.3 session id, every key-share value, pre_shared_key tickets and
+  binders are replaced by mask entries on
+  `tls[].randomizedFields` — byte ranges into that connection's
+  client-to-server stream, ready for `compareBytesWithIgnore`. The values
+  themselves never enter the output.
+- **GREASE normalizes away.** Every RFC 8701 GREASE value (cipher suites,
+  groups, signature algorithms, supported versions, extension types, whole
+  GREASE extensions) becomes the literal `GREASE` sentinel; the ECH GREASE
+  extension keeps its presence only. Its wire position is recorded as a
+  mask entry.
+- **Extension order is canonical.** Real Chrome permutes extension order
+  per connection; the normalized extension list is sorted by type (GREASE
+  entries last), so the set plus the decoded payloads is the stable
+  identity. Decoded payloads cover SNI, ALPN, key_share (group + value
+  length), supported_versions, groups, signature algorithms,
+  compress_certificate, psk modes, pre_shared_key structure and ECH
+  presence; unknown extensions pass through as opaque hex.
+- **HTTP/2 keeps order, drops timing.** Settings stay in the order the
+  client sent them, request headers in wire order; the `:authority` port is
+  stripped; the session's event flow is summarized as an ordered
+  `eventSequence` (`"settings"` / `"headers"`), never as timing deltas.
+- **Provenance survives a re-capture.** Chrome usage + version, platform,
+  arch and Node version are carried on the normalized object; capture
+  dates, binary paths, per-run flags and certificate details stay in the
+  capture manifest.
+- **Deterministic output.** The same recording normalizes to a
+  byte-identical JSON document.
+
+Where it stops: the normaliser is a pure transformation — it writes no
+files, and the on-disk fixture layout
+(`captures/<profile>/<protocol>/<record>.{bin,meta.json,normalized.json}`)
+is produced by the fixture writer. A recording with client-to-server
+traffic whose first handshake message is not a ClientHello, or malformed
+TLS records / JSONL / manifest input, is rejected with a typed
+`CaptureNormalizerError` (`code` names the failure: `malformed-recording`,
+`malformed-manifest`, `unsupported-format-version`, `tls-stream-malformed`,
+`clienthello-not-found`, `clienthello-malformed`).
 
 ## Public API
 
@@ -142,6 +200,14 @@ const akamai = buildAkamaiFingerprint({
 | `computeJa3()` | function | JA3 TLS ClientHello fingerprint digest |
 | `computeJa4()` | function | JA4 four-part TLS ClientHello fingerprint tag |
 | `buildAkamaiFingerprint()` | function | Akamai HTTP/2 fingerprint string from connection params |
+| `normalizeRecordingText()` | function | Turn a capture recording into the normalized capture object |
+| `normalizeRecording()` | function | Normalize a parsed recording against a validated manifest |
+| `parseRecordingJsonl()` | function | Parse + validate a `recording.jsonl` document |
+| `parseCaptureManifest()` | function | Validate the manifest fields the normaliser consumes |
+| `parseTlsRecords()` | function | Split a recorded byte stream into TLS records |
+| `parseClientHelloStructure()` | function | Offset-annotated ClientHello parse with decoded extension payloads |
+| `CaptureNormalizerError` | class | Typed normalisation failure (`code` + optional `byteOffset`) |
+| `NormalizedCapture` | interface | The normalized capture object the fixture pipeline consumes |
 | `GoldenCapture` | interface | A recorded packet capture |
 | `ComparisonResult` | interface | Outcome of a golden comparison |
 | `BenchStats` | interface | p50/p95/p99 latency stats |
