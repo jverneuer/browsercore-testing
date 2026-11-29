@@ -174,16 +174,16 @@ carry over unchanged.
 
 | Package | Version |
 | --- | --- |
-| `@browsercore/contracts` | 0.2.7 |
-| `@browsercore/transport` | 0.2.10 |
-| `@browsercore/crypto` | 0.2.7 |
-| `@browsercore/tls` | 0.4.17 |
-| `@browsercore/http1` | 0.2.6 |
-| `@browsercore/http2` | 0.2.14 |
-| `@browsercore/profiles` | 0.2.6 |
+| `@browsercore/contracts` | 0.2.10 |
+| `@browsercore/transport` | 0.2.12 |
+| `@browsercore/crypto` | 0.2.9 |
+| `@browsercore/tls` | 0.4.21 |
+| `@browsercore/http1` | 0.2.9 |
+| `@browsercore/http2` | 0.2.19 |
+| `@browsercore/profiles` | 0.2.8 |
 | `@browsercore/cookies` | 0.2.3 |
-| `@browsercore/compression` | 0.2.2 |
-| `@browsercore/fetch` | 0.2.25 |
+| `@browsercore/compression` | 0.2.3 |
+| `@browsercore/fetch` | 0.2.30 |
 
 ## Contributing
 
