@@ -1,7 +1,7 @@
 {
     "name": "@browsercore/testing",
-    "version": "0.2.14",
-    "description": "Protocol verification — RFC compliance tests, browser golden packet captures, integration tests, and benchmarking.",
+    "version": "0.2.15",
+    "description": "Protocol verification \u2014 RFC compliance tests, browser golden packet captures, integration tests, and benchmarking.",
     "repository": {
         "type": "git",
         "url": "https://github.com/jverneuer/browsercore-testing.git"
@@ -60,14 +60,14 @@
     },
     "dependencies": {
         "@browsercore/compression": "0.2.3",
-        "@browsercore/contracts": "0.2.10",
+        "@browsercore/contracts": "0.2.11",
         "@browsercore/cookies": "0.2.3",
         "@browsercore/crypto": "0.2.9",
-        "@browsercore/fetch": "0.2.31",
+        "@browsercore/fetch": "0.2.33",
         "@browsercore/http1": "0.2.9",
         "@browsercore/http2": "0.2.19",
         "@browsercore/profiles": "0.2.8",
-        "@browsercore/tls": "0.4.22",
+        "@browsercore/tls": "0.4.27",
         "@browsercore/transport": "0.2.12"
     }
 }
