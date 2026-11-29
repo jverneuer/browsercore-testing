@@ -241,16 +241,16 @@ carry over unchanged.
 
 | Package | Version |
 | --- | --- |
-| `@browsercore/contracts` | 0.2.10 |
+| `@browsercore/contracts` | 0.2.11 |
 | `@browsercore/transport` | 0.2.12 |
 | `@browsercore/crypto` | 0.2.9 |
-| `@browsercore/tls` | 0.4.22 |
+| `@browsercore/tls` | 0.4.27 |
 | `@browsercore/http1` | 0.2.9 |
 | `@browsercore/http2` | 0.2.19 |
 | `@browsercore/profiles` | 0.2.8 |
 | `@browsercore/cookies` | 0.2.3 |
 | `@browsercore/compression` | 0.2.3 |
-| `@browsercore/fetch` | 0.2.31 |
+| `@browsercore/fetch` | 0.2.33 |
 
 ## Contributing
 
