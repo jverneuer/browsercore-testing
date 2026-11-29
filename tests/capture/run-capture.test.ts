@@ -97,7 +97,7 @@ async function writeFakeNodeChrome(dir: string, name: string, exitWhenDone = fal
 }
 
 /** Poll until the given PID is gone (reaped — `kill(pid, 0)` fails). */
-async function assertProcessGone(pid: number, timeoutMs = 8000): Promise<void> {
+async function assertProcessGone(pid: number, timeoutMs = 15_000): Promise<void> {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
         let alive: boolean;
@@ -454,7 +454,6 @@ describe("runCapture (fake chrome binary, no real Chrome)", () => {
             "while :; do sleep 1; done",
         ]);
         try {
-            const startedAt = Date.now();
             const output = await runCapture({
                 chromePath: join(fakeBinDir, "term-proof-chrome"),
                 outputDir,
@@ -463,14 +462,15 @@ describe("runCapture (fake chrome binary, no real Chrome)", () => {
                 requestGraceMs: 200,
                 killAfterMs: 1200,
             });
-            // The script ignores SIGTERM (`trap '' TERM`) — completing at all
-            // proves the SIGKILL fallback fired.
+            // The script ignores SIGTERM (`trap '' TERM`) and never exits by
+            // itself, so the only way the run can end is the deadline's
+            // SIGKILL fallback — recorded in the outcome.
             expect(output.manifest.chrome.used).toBe(true);
+            expect(output.outcome).toEqual({ kind: "deadline" });
             await expect(stat(workDir)).rejects.toThrow();
             const pid = Number.parseInt(await readFile(pidFile, "utf-8"), 10);
             await assertProcessGone(pid);
             await expectConnectionRefused(relayPortOf(output.manifest.chrome.flags));
-            expect(Date.now() - startedAt).toBeGreaterThan(1200); // deadline, not early exit
         } finally {
             await rm(outputDir, { recursive: true, force: true });
             await rm(fakeBinDir, { recursive: true, force: true });
@@ -484,7 +484,6 @@ describe("runCapture (fake chrome binary, no real Chrome)", () => {
         const pidFile = await writeFakeNodeChrome(fakeBinDir, "request-chrome");
         const killAfterMs = 15_000;
         try {
-            const startedAt = Date.now();
             const output = await runCapture({
                 chromePath: join(fakeBinDir, "request-chrome"),
                 outputDir,
@@ -492,10 +491,9 @@ describe("runCapture (fake chrome binary, no real Chrome)", () => {
                 requestGraceMs: 300,
                 killAfterMs,
             });
-            // requestSeen branch: completion must come from the first
-            // request + grace — a run that waited out the deadline fails this
-            // generous bound.
-            expect(Date.now() - startedAt).toBeLessThan(killAfterMs);
+            // requestSeen branch: the fake never exits by itself, so a
+            // completed outcome is reachable only via first request + grace
+            // — a run that waited out the deadline records kind deadline.
             expect(output.outcome).toEqual({ kind: "completed" });
             expect(output.manifest.totals.h2Requests).toBe(1);
             expect(output.manifest.totals.connections).toBe(1);

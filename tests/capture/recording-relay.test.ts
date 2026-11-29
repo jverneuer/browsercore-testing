@@ -106,11 +106,19 @@ function concatSegments(segments: readonly SegmentEvent[]): Buffer {
 }
 
 /** Await until the predicate holds, polling on the event loop. */
-async function waitFor(predicate: () => boolean, timeoutMs = 5000, stepMs = 5): Promise<void> {
+async function waitFor(predicate: () => boolean, timeoutMs = 15_000, stepMs = 5): Promise<void> {
     const deadline = Date.now() + timeoutMs;
     while (!predicate()) {
         if (Date.now() > deadline) throw new Error("waitFor: condition not met in time");
         await new Promise((resolve) => setTimeout(resolve, stepMs));
+    }
+}
+
+/** Yield a few full event-loop turns (I/O polls included) — an ordering aid, not a wait. */
+async function settle(turns = 10): Promise<void> {
+    for (let i = 0; i < turns; i += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+        await new Promise((resolve) => setTimeout(resolve, 0));
     }
 }
 
@@ -189,8 +197,9 @@ describe("RecordingRelay", () => {
             const client = await connectRaw(relay.port);
             const response = Buffer.concat([Buffer.alloc(4096, 0x11), Buffer.from("SERVER-FLIGHT-END")]);
             const drained = drain(client, response.length);
-            // Give the relay a beat to set up the upstream, then push twice.
-            await new Promise((resolve) => setTimeout(resolve, 50));
+            // The sink's accepted socket IS the relay's upstream: wait for
+            // the acceptance instead of guessing a delay, then push twice.
+            await waitFor(() => sink.receivedByConnection.length >= 1);
             sink.sendToLastConnection(response.subarray(0, 2048));
             sink.sendToLastConnection(response.subarray(2048));
             const received = await drained;
@@ -328,7 +337,9 @@ describe("RecordingRelay", () => {
             const client = await connectRaw(relay.port);
             const serverFlight = Buffer.from("SERVER-CLOSES-AFTER-THIS");
             const drained = drain(client, serverFlight.length);
-            await new Promise((resolve) => setTimeout(resolve, 50));
+            // The sink's accepted socket IS the relay's upstream: wait for
+            // the acceptance instead of guessing a delay.
+            await waitFor(() => sink.receivedByConnection.length >= 1);
             sink.sendToLastConnection(serverFlight);
             sink.closeLastConnection(); // FIN (like a TLS close_notify + close)
             const received = await drained;
@@ -434,34 +445,75 @@ describe("RecordingRelay", () => {
         const relay = await RecordingRelay.start({ tlsPort: sink.port, recorder });
         try {
             const client = await connectRaw(relay.port);
-            // The client stays paused while everything is pushed: the relay's
-            // write() into the client socket must buffer past the high-water
-            // mark and pause the upstream — the real backpressure path. A
-            // relay without flow control would record the full payload
-            // (buffering unboundedly) during the settle window below.
             const chunk = Buffer.alloc(64 * 1024, 0x77);
-            const chunkCount = 64; // 4 MiB total
-            const totalBytes = chunk.length * chunkCount;
-            const drained = drain(client, totalBytes);
-            client.pause();
-            await new Promise((resolve) => setTimeout(resolve, 50));
-            for (let i = 0; i < chunkCount; i += 1) {
-                sink.sendToLastConnection(chunk);
-                // Yield so the relay pumps between pushes.
-                await new Promise((resolve) => setImmediate(resolve));
-            }
-            // Generous settle: a flow-controlled relay plateaus well below
-            // the pushed volume; a no-pause relay records all of it.
-            await new Promise((resolve) => setTimeout(resolve, 2000));
-            const stalled = segmentsOf(recorder.recordedEvents, "S->C").reduce((sum, s) => sum + s.len, 0);
-            expect(stalled).toBeGreaterThan(0);
-            expect(stalled).toBeLessThan(totalBytes / 2);
+            const recordedTotal = (): number =>
+                segmentsOf(recorder.recordedEvents, "S->C").reduce((sum, s) => sum + s.len, 0);
 
+            // Collect what the client receives; the expected byte total is
+            // only known once the stalled phase is over (see `expectedBytes`).
+            const receivedChunks: Buffer[] = [];
+            let receivedTotal = 0;
+            let expectedBytes = Number.POSITIVE_INFINITY;
+            const fullyDrained = new Promise<void>((resolve) => {
+                client.on("data", (received: Buffer) => {
+                    receivedChunks.push(received);
+                    receivedTotal += received.length;
+                    if (receivedTotal >= expectedBytes) resolve();
+                });
+            });
+            client.pause();
+
+            // The sink's accepted socket IS the relay's upstream: wait for
+            // the acceptance before any sink-side push.
+            await waitFor(() => sink.receivedByConnection.length >= 1);
+
+            // Push paced chunks until the recording freezes. An eagerly
+            // reading relay records every offered chunk within a couple of
+            // event turns — until the paused client's backpressure makes its
+            // write() return false and it pauses the upstream. Two
+            // consecutive unchanged snapshots (after the first recorded
+            // chunk) are the deterministic pause signal; they are sound
+            // because a paused relay stays frozen, and a relay without flow
+            // control never freezes and hits the bounded cap instead. No
+            // wall-clock quantity is asserted anywhere.
+            let pushedChunks = 0;
+            let previousRecorded = 0;
+            let frozenChecks = 0;
+            for (let i = 0; i < 1000 && frozenChecks < 2; i += 1) {
+                sink.sendToLastConnection(chunk);
+                pushedChunks += 1;
+                await settle(2);
+                const recorded = recordedTotal();
+                if (recorded > previousRecorded) frozenChecks = 0;
+                else if (previousRecorded > 0) frozenChecks += 1;
+                previousRecorded = recorded;
+            }
+            if (frozenChecks < 2) {
+                throw new Error("relay never applied backpressure toward the paused client");
+            }
+            const stalled = previousRecorded;
+            expect(stalled).toBeGreaterThan(0);
+
+            // While the upstream is paused nothing more may be recorded, no
+            // matter how much more the sink offers. A relay without flow
+            // control keeps recording here and fails the frozen-total check.
+            for (let i = 0; i < 8; i += 1) {
+                sink.sendToLastConnection(chunk);
+                pushedChunks += 1;
+                await settle(2);
+            }
+            expect(recordedTotal()).toBe(stalled);
+
+            // Resume: every pushed byte arrives byte-exactly and in order,
+            // and the recording covers exactly those bytes (records precede
+            // forwards, so full delivery proves a full recording).
+            expectedBytes = pushedChunks * chunk.length;
             client.resume();
-            const received = await drained;
-            expect(received.length).toBe(totalBytes);
+            await fullyDrained;
+            const received = Buffer.concat(receivedChunks);
+            expect(received.length).toBe(expectedBytes);
             const expectedDigest = createHash("sha256")
-                .update(Buffer.concat(Array.from({ length: chunkCount }, () => chunk)))
+                .update(Buffer.concat(Array.from({ length: pushedChunks }, () => chunk)))
                 .digest("hex");
             expect(createHash("sha256").update(received).digest("hex")).toBe(expectedDigest);
             expect(createHash("sha256").update(concatSegments(segmentsOf(recorder.recordedEvents, "S->C"))).digest("hex")).toBe(
@@ -471,7 +523,7 @@ describe("RecordingRelay", () => {
             await relay.stop();
             await sink.stop();
         }
-    }, 20_000);
+    }, 30_000);
 
     it("delivers every byte under C->S backpressure when the sink reads slowly", async () => {
         const sink = await startSink({ paused: true });
@@ -480,29 +532,63 @@ describe("RecordingRelay", () => {
         try {
             const client = await connectRaw(relay.port);
             const chunk = Buffer.alloc(64 * 1024, 0x33);
-            const chunkCount = 64; // 4 MiB total
-            const totalBytes = chunk.length * chunkCount;
-            // Sink paused: the relay's write() into the upstream must buffer
-            // past the high-water mark and pause the client socket. Writes
-            // are fire-and-forget — once the relay pauses, awaited write
-            // callbacks would legitimately never fire until the sink drains.
-            for (let i = 0; i < chunkCount; i += 1) {
-                client.write(chunk);
-            }
-            await new Promise((resolve) => setTimeout(resolve, 2000));
-            const stalled = segmentsOf(recorder.recordedEvents, "C->S").reduce((sum, s) => sum + s.len, 0);
-            expect(stalled).toBeGreaterThan(0);
-            expect(stalled).toBeLessThan(totalBytes / 2);
+            const recordedTotal = (): number =>
+                segmentsOf(recorder.recordedEvents, "C->S").reduce((sum, s) => sum + s.len, 0);
+            const sinkReceived = (): number =>
+                (sink.receivedByConnection[0] ?? []).reduce((sum, c) => sum + c.length, 0);
 
+            // The sink's accepted socket IS the relay's upstream: wait for
+            // the acceptance before pushing into the relay.
+            await waitFor(() => sink.receivedByConnection.length >= 1);
+
+            // Sink paused from the start: the relay's write() into its
+            // upstream must buffer past the high-water mark and pause the
+            // client socket. Push paced chunks until the recording freezes
+            // — an eagerly reading relay records every offered chunk within
+            // a couple of event turns, so two consecutive unchanged
+            // snapshots (after the first recorded chunk) mean the relay has
+            // stopped reading, i.e. it applied backpressure. Sound because
+            // a paused relay stays frozen, and a relay without flow control
+            // never freezes and hits the bounded cap instead. No
+            // wall-clock quantity is asserted anywhere.
+            let pushedChunks = 0;
+            let previousRecorded = 0;
+            let frozenChecks = 0;
+            for (let i = 0; i < 1000 && frozenChecks < 2; i += 1) {
+                client.write(chunk);
+                pushedChunks += 1;
+                await settle(2);
+                const recorded = recordedTotal();
+                if (recorded > previousRecorded) frozenChecks = 0;
+                else if (previousRecorded > 0) frozenChecks += 1;
+                previousRecorded = recorded;
+            }
+            if (frozenChecks < 2) {
+                throw new Error("relay never applied backpressure toward the paused sink");
+            }
+            const stalled = previousRecorded;
+            expect(stalled).toBeGreaterThan(0);
+
+            // While the relay is not reading, nothing more may be recorded:
+            // additional pushes stay in the client socket's queues. A relay
+            // without flow control keeps reading and recording here and
+            // fails the frozen-total check.
+            for (let i = 0; i < 8; i += 1) {
+                client.write(chunk);
+                pushedChunks += 1;
+                await settle(2);
+            }
+            expect(recordedTotal()).toBe(stalled);
+
+            // Resume the sink: the relay's upstream drains, the client
+            // socket resumes, and every pushed byte arrives byte-exactly
+            // and in order — recording equals delivery.
             sink.resumeReading();
-            await waitFor(() => {
-                const received = (sink.receivedByConnection[0] ?? []).reduce((sum, c) => sum + c.length, 0);
-                return received >= totalBytes;
-            }, 15_000);
+            await waitFor(() => sinkReceived() >= pushedChunks * chunk.length, 20_000);
             const received = Buffer.concat(sink.receivedByConnection[0] ?? []);
-            expect(received.length).toBe(totalBytes);
+            expect(received.length).toBe(pushedChunks * chunk.length);
             const expectedDigest = createHash("sha256")
-                .update(Buffer.concat(Array.from({ length: chunkCount }, () => chunk)))
+                .update(Buffer.concat(Array.from({ length: pushedChunks }, () => chunk)))
                 .digest("hex");
             expect(createHash("sha256").update(received).digest("hex")).toBe(expectedDigest);
             expect(createHash("sha256").update(concatSegments(segmentsOf(recorder.recordedEvents, "C->S"))).digest("hex")).toBe(
@@ -512,7 +598,7 @@ describe("RecordingRelay", () => {
             await relay.stop();
             await sink.stop();
         }
-    }, 20_000);
+    }, 30_000);
 
     it("binds the loopback interface only and starts on an ephemeral port", async () => {
         const sink = await startSink();
