@@ -298,9 +298,9 @@ function decodeExtensionPayload(
                 versions: decodeUint16List(data, 1, "supported_versions"),
             };
         case CLIENT_HELLO_EXTENSION_TYPE.compressCertificate:
-            // Real Chrome emits a 1-byte byte-length prefix here (data
-            // "020002" = one algorithm id 0x0002 brotli), not the 2-byte
-            // prefix RFC 8879 §3 shows.
+            // RFC 8879 §3: CertificateCompressionAlgorithm algorithms<2..2^8-2>
+            // — a ONE-byte length prefix (data "020002" = one algorithm id
+            // 0x0002 brotli), exactly what real Chrome emits.
             return {
                 kind: "compressCertificate",
                 algorithms: decodeUint16List(data, 1, "compress_certificate"),
@@ -440,9 +440,10 @@ function decodePreSharedKey(
     data: Uint8Array,
     dataByteOffset: number,
 ): ClientHelloExtensionPayload {
-    // RFC 8446 §4.2.11: identities (2-byte length) of
-    // identity<2..2^16-1> (2-byte length + bytes) + obfuscated_ticket_age (4),
-    // then binders (2-byte length) of binder<32..2^8-1> (1-byte length + bytes).
+    // RFC 8446 §4.2.11: PskIdentity identities<7..2^16-1> (2-byte list
+    // length; each identity = opaque identity<1..2^16-1> (2-byte length +
+    // bytes) + obfuscated_ticket_age (4)), then binders<33..2^16-1> (2-byte
+    // list length) of binder<32..2^8-1> (1-byte length + bytes).
     let o = 0;
     if (data.length < 2) {
         throw malformedExtension(dataByteOffset, "pre_shared_key too short");

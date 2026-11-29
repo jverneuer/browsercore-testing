@@ -123,9 +123,38 @@ describe("golden normalisation of the real Chrome 140 capture", () => {
         const psk = connection.clientHello.extensions.find((e) => e.type === "0029");
         expect(psk?.payload).toEqual({ kind: "preSharedKey", identities: 1, binders: 1 });
 
-        const reasons = connection.randomizedFields.map((field) => field.reason);
-        expect(reasons).toContain("nonce");
-        expect(connection.randomizedFields.some((f) => f.reason === "random" && f.length === 224)).toBe(true);
+        // The complete resumption mask list: every ticket byte (random),
+        // the obfuscated ticket age and both binders (nonce) are covered.
+        expect(connection.randomizedFields).toEqual([
+            { byteOffset: 11, length: 32, reason: "random" },
+            { byteOffset: 44, length: 32, reason: "random" },
+            { byteOffset: 78, length: 2, reason: "grease" },
+            { byteOffset: 114, length: 4, reason: "grease" },
+            { byteOffset: 219, length: 186, reason: "grease" },
+            { byteOffset: 415, length: 2, reason: "grease" },
+            { byteOffset: 436, length: 2, reason: "grease" },
+            { byteOffset: 440, length: 1, reason: "ephemeral_key" },
+            { byteOffset: 445, length: 1216, reason: "ephemeral_key" },
+            { byteOffset: 1665, length: 32, reason: "ephemeral_key" },
+            { byteOffset: 1703, length: 2, reason: "grease" },
+            { byteOffset: 1717, length: 5, reason: "grease" },
+            { byteOffset: 1730, length: 224, reason: "random" },
+            { byteOffset: 1954, length: 4, reason: "nonce" },
+            { byteOffset: 1961, length: 32, reason: "nonce" },
+        ]);
+    });
+
+    it("binder changes leave the normalized output unchanged and are masked", () => {
+        const base = JSON.stringify(normalizeHex(fixtureHex(CONN02)));
+        const { stream } = structureOf(fixtureHex(CONN02));
+        const mutated = new Uint8Array(stream);
+        // The conn02 binder mask: 32 bytes at offset 1961 (reason "nonce").
+        for (let i = 0; i < 32; i++) {
+            mutated[1961 + i] = mutated[1961 + i]! ^ 0x77;
+        }
+        expect(JSON.stringify(normalizeHex(bytesToHexString(mutated)))).toBe(base);
+        const masks = normalizeHex(fixtureHex(CONN02)).tls[0]!.randomizedFields;
+        expect(compareBytesWithIgnore(stream, mutated, masks).matches).toBe(true);
     });
 });
 
@@ -430,6 +459,10 @@ describe("recording + manifest validation", () => {
         expect(captureCode(() => parseRecordingJsonl(noHostname + "\n"))).toBe("malformed-recording");
         const noTime = JSON.stringify({ type: "recordingHeader", formatVersion: 1, hostname: "capture.test" });
         expect(captureCode(() => parseRecordingJsonl(noTime + "\n"))).toBe("malformed-recording");
+        // The capture contract fixes the hostname.
+        const hostnameError = capture(() => parseRecordingJsonl(headerLine("evil.test") + "\n"));
+        expect(hostnameError.code).toBe("malformed-recording");
+        expect(hostnameError.message).toContain("evil.test");
     });
 
     it("rejects unknown and structurally invalid event lines", () => {

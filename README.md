@@ -205,6 +205,7 @@ const akamai = buildAkamaiFingerprint({
 | `parseRecordingJsonl()` | function | Parse + validate a `recording.jsonl` document |
 | `parseCaptureManifest()` | function | Validate the manifest fields the normaliser consumes |
 | `parseTlsRecords()` | function | Split a recorded byte stream into TLS records |
+| `reassembleHandshakeMessages()` | function | Stitch handshake messages across record boundaries, with stream offsets |
 | `parseClientHelloStructure()` | function | Offset-annotated ClientHello parse with decoded extension payloads |
 | `CaptureNormalizerError` | class | Typed normalisation failure (`code` + optional `byteOffset`) |
 | `NormalizedCapture` | interface | The normalized capture object the fixture pipeline consumes |
@@ -243,13 +244,13 @@ carry over unchanged.
 | `@browsercore/contracts` | 0.2.10 |
 | `@browsercore/transport` | 0.2.12 |
 | `@browsercore/crypto` | 0.2.9 |
-| `@browsercore/tls` | 0.4.21 |
+| `@browsercore/tls` | 0.4.22 |
 | `@browsercore/http1` | 0.2.9 |
 | `@browsercore/http2` | 0.2.19 |
 | `@browsercore/profiles` | 0.2.8 |
 | `@browsercore/cookies` | 0.2.3 |
 | `@browsercore/compression` | 0.2.3 |
-| `@browsercore/fetch` | 0.2.30 |
+| `@browsercore/fetch` | 0.2.31 |
 
 ## Contributing
 

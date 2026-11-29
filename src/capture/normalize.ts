@@ -50,6 +50,7 @@ import {
     reassembleHandshakeMessages,
 } from "./parse-tls-records.js";
 import {
+    CAPTURE_HOSTNAME,
     RECORDING_FORMAT_VERSION,
     type CaptureOutcome,
     type H2SettingEntry,
@@ -217,6 +218,14 @@ export function parseRecordingJsonl(text: string): ParsedRecording {
     }
     if (typeof header.hostname !== "string") {
         throw new CaptureNormalizerError("malformed-recording", "Recording header hostname is not a string");
+    }
+    // The capture contract fixes the hostname the client connected to; a
+    // recording against anything else is not this harness's output.
+    if (header.hostname !== CAPTURE_HOSTNAME) {
+        throw new CaptureNormalizerError(
+            "malformed-recording",
+            `Recording header hostname "${header.hostname}" is not the capture hostname "${CAPTURE_HOSTNAME}"`,
+        );
     }
     if (typeof header.startedAtIso !== "string") {
         throw new CaptureNormalizerError(
