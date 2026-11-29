@@ -173,12 +173,12 @@ export type CaptureOutcome =
     | CaptureChromeExitedOutcome
     | CaptureDeadlineOutcome;
 
-/** The run reached its designed end: Chrome exited cleanly on its own, or the first request arrived and the grace period passed. */
+/** The run reached its designed end: Chrome exited cleanly on its own with traffic captured, or the first request arrived and the grace period passed. */
 export interface CaptureCompletedOutcome {
     readonly kind: "completed";
 }
 
-/** The browser process ended on its own before the run completed (non-zero exit code, or killed by a signal). */
+/** The browser process ended on its own before the run completed (non-zero exit code, killed by a signal, or a clean exit with nothing captured). */
 export interface CaptureChromeExitedOutcome {
     readonly kind: "chrome-exited";
     /** Exit code; null when a signal terminated the process. */
