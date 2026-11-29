@@ -141,7 +141,10 @@ export function detectChromeVersion(binaryPath: string, timeoutMs = 15_000): Pro
             clearTimeout(timer);
             resolve(null);
         });
-        child.on("exit", () => {
+        // Match on 'close', not 'exit': a child can exit while its stdout is
+        // still in flight, and matching at 'exit' races the pipe flush under
+        // load (empty output → a spuriously undetectable binary).
+        child.on("close", () => {
             clearTimeout(timer);
             const match = CHROME_VERSION_PATTERN.exec(stdout);
             resolve(match === null ? null : (match[1] ?? null));
