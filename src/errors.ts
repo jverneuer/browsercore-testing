@@ -55,3 +55,37 @@ export class UnsupportedSignatureSchemeError extends TestingError {
         this.scheme = scheme;
     }
 }
+
+/** Machine-readable failure reason for capture normalisation; callers branch on `code`, never on message text. */
+export type CaptureNormalizerErrorCode =
+    | "partial-recording"
+    | "unsupported-format-version"
+    | "malformed-recording"
+    | "malformed-manifest"
+    | "tls-stream-malformed"
+    | "clienthello-not-found"
+    | "clienthello-malformed";
+
+/**
+ * A capture recording could not be turned into a normalized capture.
+ *
+ * `code` is the stable discriminator (see {@link CaptureNormalizerErrorCode}).
+ * `byteOffset` is set when the failure is located in the recorded byte
+ * stream (malformed TLS records, truncated or invalid ClientHello) and is
+ * `undefined` for recording/manifest-level failures.
+ */
+export class CaptureNormalizerError extends TestingError {
+    public readonly code: CaptureNormalizerErrorCode;
+    public readonly byteOffset: number | undefined;
+
+    constructor(
+        code: CaptureNormalizerErrorCode,
+        message: string,
+        options?: { cause?: Error; byteOffset?: number },
+    ) {
+        super(message, options);
+        this.name = "CaptureNormalizerError";
+        this.code = code;
+        this.byteOffset = options?.byteOffset;
+    }
+}

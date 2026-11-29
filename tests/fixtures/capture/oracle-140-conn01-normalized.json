@@ -1,0 +1,266 @@
+{
+  "formatVersion": 1,
+  "hostname": "capture.test",
+  "tls": [
+    {
+      "connection": 1,
+      "clientHello": {
+        "legacyVersion": "0303",
+        "cipherSuites": [
+          "GREASE",
+          "1301",
+          "1302",
+          "1303",
+          "c02b",
+          "c02f",
+          "c02c",
+          "c030",
+          "cca9",
+          "cca8",
+          "c013",
+          "c014",
+          "009c",
+          "009d",
+          "002f",
+          "0035"
+        ],
+        "compressionMethods": [
+          0
+        ],
+        "extensions": [
+          {
+            "type": "0000",
+            "payload": {
+              "kind": "serverName",
+              "hostname": "capture.test"
+            }
+          },
+          {
+            "type": "0005",
+            "payload": {
+              "kind": "statusRequest"
+            }
+          },
+          {
+            "type": "000a",
+            "payload": {
+              "kind": "supportedGroups",
+              "groups": [
+                "GREASE",
+                "11ec",
+                "001d",
+                "0017",
+                "0018"
+              ]
+            }
+          },
+          {
+            "type": "000b",
+            "payload": {
+              "kind": "ecPointFormats",
+              "formats": [
+                0
+              ]
+            }
+          },
+          {
+            "type": "000d",
+            "payload": {
+              "kind": "signatureAlgorithms",
+              "algorithms": [
+                "0403",
+                "0804",
+                "0401",
+                "0503",
+                "0805",
+                "0501",
+                "0806",
+                "0601"
+              ]
+            }
+          },
+          {
+            "type": "0010",
+            "payload": {
+              "kind": "alpn",
+              "protocols": [
+                "h2",
+                "http/1.1"
+              ]
+            }
+          },
+          {
+            "type": "0012",
+            "payload": {
+              "kind": "signedCertificateTimestamp"
+            }
+          },
+          {
+            "type": "0017",
+            "payload": {
+              "kind": "extendedMasterSecret"
+            }
+          },
+          {
+            "type": "001b",
+            "payload": {
+              "kind": "compressCertificate",
+              "algorithms": [
+                "0002"
+              ]
+            }
+          },
+          {
+            "type": "0023",
+            "payload": {
+              "kind": "sessionTicket"
+            }
+          },
+          {
+            "type": "002b",
+            "payload": {
+              "kind": "supportedVersions",
+              "versions": [
+                "GREASE",
+                "0304",
+                "0303"
+              ]
+            }
+          },
+          {
+            "type": "002d",
+            "payload": {
+              "kind": "pskKeyExchangeModes",
+              "modes": [
+                1
+              ]
+            }
+          },
+          {
+            "type": "0033",
+            "payload": {
+              "kind": "keyShare",
+              "shares": [
+                {
+                  "group": "GREASE",
+                  "keyLength": 1
+                },
+                {
+                  "group": "11ec",
+                  "keyLength": 1216
+                },
+                {
+                  "group": "001d",
+                  "keyLength": 32
+                }
+              ]
+            }
+          },
+          {
+            "type": "44cd",
+            "payload": {
+              "kind": "opaque",
+              "dataHex": "0003026832"
+            }
+          },
+          {
+            "type": "fe0d",
+            "payload": {
+              "kind": "encryptedClientHello"
+            }
+          },
+          {
+            "type": "ff01",
+            "payload": {
+              "kind": "renegotiationInfo",
+              "valueHex": "00"
+            }
+          },
+          {
+            "type": "GREASE",
+            "payload": {
+              "kind": "grease"
+            }
+          },
+          {
+            "type": "GREASE",
+            "payload": {
+              "kind": "grease"
+            }
+          }
+        ],
+        "extensionOrder": "permuted-per-connection"
+      },
+      "randomizedFields": [
+        {
+          "byteOffset": 11,
+          "length": 32,
+          "reason": "random"
+        },
+        {
+          "byteOffset": 44,
+          "length": 32,
+          "reason": "random"
+        },
+        {
+          "byteOffset": 78,
+          "length": 2,
+          "reason": "grease"
+        },
+        {
+          "byteOffset": 114,
+          "length": 4,
+          "reason": "grease"
+        },
+        {
+          "byteOffset": 141,
+          "length": 250,
+          "reason": "grease"
+        },
+        {
+          "byteOffset": 475,
+          "length": 2,
+          "reason": "grease"
+        },
+        {
+          "byteOffset": 491,
+          "length": 2,
+          "reason": "grease"
+        },
+        {
+          "byteOffset": 495,
+          "length": 1,
+          "reason": "ephemeral_key"
+        },
+        {
+          "byteOffset": 500,
+          "length": 1216,
+          "reason": "ephemeral_key"
+        },
+        {
+          "byteOffset": 1720,
+          "length": 32,
+          "reason": "ephemeral_key"
+        },
+        {
+          "byteOffset": 1764,
+          "length": 2,
+          "reason": "grease"
+        },
+        {
+          "byteOffset": 1781,
+          "length": 5,
+          "reason": "grease"
+        }
+      ]
+    }
+  ],
+  "http2": [],
+  "provenance": {
+    "chromeUsed": true,
+    "chromeVersion": "140.0.7339.207",
+    "platform": "darwin-arm64",
+    "arch": "arm64",
+    "nodeVersion": "v26.5.0"
+  }
+}
