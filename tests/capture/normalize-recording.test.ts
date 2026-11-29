@@ -160,6 +160,9 @@ describe("metamorphic: per-connection variance normalizes away", () => {
             mutated[structure.randomByteOffset + i] = mutated[structure.randomByteOffset + i]! ^ 0xa5;
         }
         expect(JSON.stringify(normalizeHex(bytesToHexString(mutated)))).toBe(base);
+        // The flip must be covered by the derived mask on the RAW bytes.
+        const masks = normalizeHex(fixtureHex(CONN01)).tls[0]!.randomizedFields;
+        expect(compareBytesWithIgnore(stream, mutated, masks).matches).toBe(true);
     });
 
     it("session id changes leave the normalized output unchanged", () => {
@@ -170,6 +173,9 @@ describe("metamorphic: per-connection variance normalizes away", () => {
             mutated[structure.sessionIdByteOffset + i] = mutated[structure.sessionIdByteOffset + i]! ^ 0x5a;
         }
         expect(JSON.stringify(normalizeHex(bytesToHexString(mutated)))).toBe(base);
+        // The flip must be covered by the derived mask on the RAW bytes.
+        const masks = normalizeHex(fixtureHex(CONN01)).tls[0]!.randomizedFields;
+        expect(compareBytesWithIgnore(stream, mutated, masks).matches).toBe(true);
     });
 
     it("GREASE value changes in every masked slot leave the normalized output unchanged", () => {
