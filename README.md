@@ -20,10 +20,10 @@ npm install @browsercore/testing
 ## Quick start
 
 ```ts
-import { runTlsCompliance } from "@browsercore/testing";
+import { runHttp2Compliance } from "@browsercore/testing";
 
-const result = runTlsCompliance();
-console.log(result.pass);
+const result = runHttp2Compliance();
+console.log(result.pass); // true
 ```
 
 ## Responsibility
@@ -76,7 +76,12 @@ In short:
 
 ## Real-Chrome capture harness
 
-Every golden capture above was generated with curl-impersonate. This package
+Seven of the twelve `.meta.json` sidecars in `captures/` say
+`source: "curl-impersonate"`; the other five say `"synthetic-fixture"` (the
+chrome-140 and firefox-128 TLS ClientHello stubs plus the three `test-*`
+inputs). The chrome-131, firefox-133 and safari-17 wire captures came from the
+curl_cffi probe at `captures/_probe/probe.py`. See
+[captures/README.md](captures/README.md). This package
 also ships the harness that captures **real Chrome** instead: a local
 recording server on 127.0.0.1 (TLS 1.3 + HTTP/2, RSA-2048 throwaway
 certificate; ECDSA fails against real Chrome on current Node/OpenSSL)
@@ -172,13 +177,14 @@ TLS records / JSONL / manifest input, is rejected with a typed
 ```ts
 import {
     compareAgainstGolden,
+    type CaptureId,
     runTlsCompliance,
     benchmarkTlsHandshake,
     GoldenMismatchError,
 } from "@browsercore/testing";
 
 // Compare our ClientHello against a Chrome 140 capture:
-const result = compareAgainstGolden(myClientHello, "chrome-140:client-hello:1" as never);
+const result = compareAgainstGolden(myClientHello, "chrome-140/tls/client_hello" as CaptureId);
 console.log(result.matches);
 
 // Run the TLS RFC compliance suite (deterministic, no live network):
