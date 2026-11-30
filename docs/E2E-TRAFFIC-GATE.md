@@ -1,8 +1,8 @@
-# E2E Traffic Gate — Design Document
+# E2E Traffic Gate: Design Document
 
 > Architecture for the browsercore end-to-end traffic gate: a local HTTPS
 > server that returns known content, fetched through the full browsersmith
-> stack, asserting the bytes round-trip intact. First version — keep it
+> stack, asserting the bytes round-trip intact. First version: keep it
 > simple.
 
 ---
@@ -11,7 +11,7 @@
 
 Every existing TLS test in the stack runs against an in-process fixture
 (`FakeTransport`, `TlsServerSim`). The `TlsSinkServer` performs a real TCP +
-TLS handshake but only inspects the *ClientHello* — it never decrypts a
+TLS handshake but only inspects the *ClientHello*; it never decrypts a
 server's encrypted application-data records. **Bug 6** (AES-128-GCM record
 decryption fails against real servers) lives exactly in that gap: the path
 that reads an encrypted record from the wire, derives the traffic keys, and
@@ -30,7 +30,7 @@ browsersmith fetch()  (TLS → HTTP → response)
 gate test (vitest)
 ```
 
-If the record layer can't decrypt the server's flight, the fetch fails — the
+If the record layer can't decrypt the server's flight, the fetch fails; the
 gate catches Bug 6 deterministically, without external network access.
 
 ---
@@ -73,7 +73,7 @@ response headers. The client asserts every field.
 - The `timestamp` is injected by the server at request time; the client
   asserts it is within a few seconds of `Date.now()` (liveness check).
 - The `protocol` field reflects the negotiated ALPN protocol the server
-  observed — this is a cross-check that the client and server agree on which
+  observed; this is a cross-check that the client and server agree on which
   protocol is on the wire (HTTP/2 vs HTTP/1.1).
 - A `GET /echo-headers` path returns the received header names in arrival
   order, so the gate can also assert that the profile's header ordering made
@@ -88,7 +88,7 @@ response headers. The client asserts every field.
 | any other       | 404    | `{ "error": "not found" }`                        |
 
 The server is single-purpose and tiny (~80 lines). It is **not** a general
-fixture — it exists only for this gate.
+fixture; it exists only for this gate.
 
 ---
 
@@ -117,7 +117,7 @@ Two important points:
 1. **We use `browsersmith`, not `@browsercore/fetch` directly.** browsersmith
    is the composition root that wires `nodeNet`/`nodeDns` into the transport
    layer (`src/wiring.ts` → `setConnectorDeps`). Without that wiring, the
-   fetch client cannot open real TCP connections — it silently no-ops or
+   fetch client cannot open real TCP connections; it silently no-ops or
    throws "no transport". The existing `e2e-detection.test.ts` in browsersmith
    goes through `loopbackTransportFactory` (a fake socket); this gate goes
    through the *real* `node:net` path, which is the whole point.
@@ -125,7 +125,7 @@ Two important points:
 2. **`rejectUnauthorized: false` must propagate.** The fetch client passes
    TLS options down through `pool.ts` → `tls-adapter.ts` → `@browsercore/tls`.
    This is the same option the existing sink tests pass to `node:tls.connect`.
-   If it fails to propagate, the gate fails with a certificate error — a
+   If it fails to propagate, the gate fails with a certificate error, a
    different, but still valid, signal.
 
 ### 3.2 Which profile?
@@ -150,7 +150,7 @@ The server picks the first protocol it supports from the client's offer.
 The gate asserts, in order:
 
 1. **Status is 200.** If the handshake or record decryption failed, the
-   fetch never completes — the promise rejects with a `FetchError` /
+   fetch never completes; the promise rejects with a `FetchError` /
    `ProtocolError`.
 
 2. **Body parses as JSON** with `ok: true` and the expected `server` field.
@@ -161,7 +161,7 @@ The gate asserts, in order:
    reports what ALPN selected. They must agree. (We read the negotiated
    protocol from `response.headers` or a client-side accessor.)
 
-4. **`timestamp` is within 10 seconds of `Date.now()`.** Liveness — proves the
+4. **`timestamp` is within 10 seconds of `Date.now()`.** Liveness: proves the
    body wasn't served from a cache or replay.
 
 5. **(h2 only) The fetch actually used HTTP/2.** Assert via the response's
@@ -174,7 +174,7 @@ Failure modes and what they mean:
 | Failure                          | Likely cause                       |
 |----------------------------------|------------------------------------|
 | `FetchError: TLS handshake...`   | ClientHello rejection, ALPN mismatch |
-| `ProtocolError: record layer...` | **Bug 6 — decryption failure**     |
+| `ProtocolError: record layer...` | **Bug 6: decryption failure**      |
 | `FetchTimeoutError`              | Hang in the record/read loop       |
 | Body mismatch                    | Decompression or framing bug       |
 | `protocol` mismatch              | ALPN negotiation regression        |
@@ -190,7 +190,7 @@ mismatch or corrupt input".
 
 **Why the gate catches it:**
 
-The HTTPS server sends its *entire response* — status line, headers, body —
+The HTTPS server sends its *entire response* (status line, headers, body)
 as encrypted TLS application-data records. For the fetch to return a 200 with
 a JSON body, the record layer must successfully decrypt **multiple** server
 records (not just the first handshake message). If the key derivation, nonce
@@ -203,7 +203,7 @@ encrypted against) would break:**
 
 1. The client sends a ClientHello (the same bytes chrome-140 always sends).
 2. The server replies with ServerHello + ChangeCipherSpec + encrypted
-   EncryptedExtensions + Certificate + CertificateVerify + Finished — all
+   EncryptedExtensions + Certificate + CertificateVerify + Finished, all
    encrypted under the handshake traffic key.
 3. The client (`@browsercore/tls` handshake-messages.js) reads each record,
    decrypts it with the derived handshake traffic key, and reassembles the
@@ -216,8 +216,8 @@ If step 4 fails → same.
 If step 3 succeeds but the key was wrong *in a way that happens to decrypt*
 → the transcript hash wouldn't match the server's, the Finished verify_data
 would fail, and the handshake aborts before any application data. So the
-gate is robust: it doesn't just pass on *a* decryption, it passes only on
-the *correct* decryption through the full handshake.
+gate does not pass on *a* decryption; it passes only on the *correct*
+decryption through the full handshake.
 
 **Determinism:** The gate runs against a local server with a pinned cipher
 suite preference (TLS_AES_128_GCM_SHA256 for chrome-140). There is no network
@@ -238,13 +238,13 @@ browsercore-testing/
 ```
 
 It runs as part of the existing `npm test` (vitest run) on every PR. No
-separate workflow needed for v1 — the existing CI already runs vitest.
+separate workflow needed for v1; the existing CI already runs vitest.
 
 ### 5.2 Node version requirement
 
 The gate requires **Node >= 26** (matching the existing `engines` field in
 package.json) because it uses `generateSelfSignedCert` which relies on
-`generateKeyPairSync({ namedCurve: "P-256" })` — available in all supported
+`generateKeyPairSync({ namedCurve: "P-256" })`, available in all supported
 versions. CI already runs Node 26+ for this package.
 
 ### 5.3 Self-signed cert in CI
@@ -352,7 +352,7 @@ HTTPS, since the server is well-behaved, but defensive on teardown).
   loop: the testing package can now exercise the composition root, not just
   the leaves.
 - The existing `src/e2e/sink-server.ts` was designed to be reusable by any
-  package — `traffic-server.ts` follows the same convention and may be
+  package; `traffic-server.ts` follows the same convention and may be
   re-exported from the package index if other packages want a known-content
   HTTPS fixture.
 
@@ -364,7 +364,7 @@ HTTPS, since the server is well-behaved, but defensive on teardown).
 "browsersmith": "0.0.3"
 ```
 
-This is a **dev** dependency — the gate is a test. browsersmith's own
+This is a **dev** dependency; the gate is a test. browsersmith's own
 dependencies (the full browsercore stack) are already transitive deps of
 `@browsercore/testing`, so the only new edge is the `browsersmith` root
 package itself.

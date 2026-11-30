@@ -5,11 +5,26 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/jverneuer/browsercore-testing/ci.yml?label=ci)](https://github.com/jverneuer/browsercore-testing/actions/workflows/ci.yml)
 
 Protocol verification: RFC compliance tests, golden packet captures,
-integration tests, and benchmarking. In short, it compares what our packages put
-on the wire against the pinned browser targets those bytes impersonate —
-profile definitions and wire captures validated against the tls.peet.ws oracle.
-Nothing in this package ever runs in production, it just keeps the ones that do
+integration tests, and benchmarking. It compares what our packages put on the
+wire against the pinned browser targets those bytes impersonate. Profile
+definitions and wire captures are validated against the tls.peet.ws oracle.
+Nothing in this package ever runs in production; it just keeps the ones that do
 honest.
+
+## Install
+
+```sh
+npm install @browsercore/testing
+```
+
+## Quick start
+
+```ts
+import { runTlsCompliance } from "@browsercore/testing";
+
+const result = runTlsCompliance();
+console.log(result.pass);
+```
 
 ## Responsibility
 
@@ -20,9 +35,8 @@ It's purely a test/QA tool.
 
 ## What it does
 
-The full specification lives in [`docs/TEST-SUITE.md`](../../docs/TEST-SUITE.md),
-17 test categories, layered from unit checks up through real-world
-interoperability:
+There are 17 test categories, layered from unit checks up through real-world
+interoperability. The suites live in `src/categories/`:
 
 | # | Category | Layer |
 | --- | --- | --- |
@@ -47,16 +61,16 @@ interoperability:
 In short:
 
 - **Golden packet testing**: load `.bin` captures generated with
-  curl-impersonate / curl_cffi against the `tls.peet.ws` oracle — wire
-  captures exist for chrome-131, firefox-133, and safari-17 — and compare our
-  generated TLS ClientHellos, HTTP/2 SETTINGS/HEADERS frames, etc. against
-  them. None was recorded from a real browser; the chrome-140 and firefox-128
+  curl-impersonate / curl_cffi against the `tls.peet.ws` oracle. Wire captures
+  exist for chrome-131, firefox-133, and safari-17, and we compare our generated
+  TLS ClientHellos, HTTP/2 SETTINGS/HEADERS frames, etc. against them.
+  None was recorded from a real browser; the chrome-140 and firefox-128
   TLS ClientHello bins are synthetic 96-byte test fixtures (see
   [captures/README.md](captures/README.md)). Safari 18, Edge 140, and Firefox
-  135 captures are not yet collected.
+  135 captures are not in this tree.
 - **RFC compliance**: run focused test suites for TLS 1.3 (RFC 8446), HTTP/2
-  (RFC 9113), HTTP/1.1 (RFC 9110) — deterministic checks against the golden
-  captures and profile definitions, no live network.
+  (RFC 9113), HTTP/1.1 (RFC 9110). These are deterministic checks against the
+  golden captures and profile definitions, with no live network.
 - **Benchmarking**: measure ClientHello fingerprint and golden-comparison
   latency at p50/p95/p99.
 
@@ -65,7 +79,7 @@ In short:
 Every golden capture above was generated with curl-impersonate. This package
 also ships the harness that captures **real Chrome** instead: a local
 recording server on 127.0.0.1 (TLS 1.3 + HTTP/2, RSA-2048 throwaway
-certificate — ECDSA fails against real Chrome on current Node/OpenSSL)
+certificate; ECDSA fails against real Chrome on current Node/OpenSSL)
 behind a byte-transparent recording relay, with headless Chrome driven
 against it under hermetic flags (fresh profile, DNS mapped to the loopback
 capture hostname with everything else NOTFOUND, background networking
@@ -91,7 +105,7 @@ package API). Requirements and limits:
   never run in CI. Tests exercise it with a fake TLS/H2 client instead, and
   the real-Chrome suite is env-gated (`CAPTURE_LIVE_CHROME=1`) and skips
   cleanly when the binary or the env var is absent.
-- **Recording only**: the fixture writer is not part of the harness — the
+- **Recording only**: the fixture writer is not part of the harness. The
   recordings it produces are the normaliser's input.
 
 ## Capture normalisation
@@ -117,7 +131,7 @@ What the normaliser guarantees:
 - **Per-connection randomness is masked, not kept.** The client random, the
   TLS 1.3 session id, every key-share value, pre_shared_key tickets and
   binders are replaced by mask entries on
-  `tls[].randomizedFields` — byte ranges into that connection's
+  `tls[].randomizedFields`: byte ranges into that connection's
   client-to-server stream, ready for `compareBytesWithIgnore`. The values
   themselves never enter the output.
 - **GREASE normalizes away.** Every RFC 8701 GREASE value (cipher suites,
@@ -143,8 +157,8 @@ What the normaliser guarantees:
 - **Deterministic output.** The same recording normalizes to a
   byte-identical JSON document.
 
-Where it stops: the normaliser is a pure transformation — it writes no
-files, and the on-disk fixture layout
+Where it stops: the normaliser is a pure transformation; it writes no
+files. The on-disk fixture layout
 (`captures/<profile>/<protocol>/<record>.{bin,meta.json,normalized.json}`)
 is produced by the fixture writer. A recording with client-to-server
 traffic whose first handshake message is not a ClientHello, or malformed
@@ -235,9 +249,9 @@ and assembled by [`browsersmith`](https://github.com/jverneuer/browsersmith),
 the composition root. Runtime capabilities (events, TCP, DNS, crypto,
 compression, time) are injected through the `Platform` object rather than
 reached from the protocol layers, so every stack under test stays deterministic
-and fake-friendly. Platform-v2 was a type/wiring/injection change only:
-nothing wire-visible moved, and golden captures plus emission expectations
-carry over unchanged.
+and fake-friendly. Platform-v2 is a type/wiring/injection change only:
+nothing wire-visible differs, and golden captures plus emission expectations
+apply unchanged.
 
 | Package | Version |
 | --- | --- |
