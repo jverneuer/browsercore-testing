@@ -3,7 +3,7 @@
  *
  * Companion to emission-h2-prelude.test.ts (0.2.9): goldens that only
  * self-compare catch nothing. This file drives the REAL `@browsercore/tls`
- * 0.4.15 handshake (`connectTls` → `runHandshake` → the production
+ * 0.5.0 handshake (`connectTls` → `runHandshake` → the production
  * `buildClientHello` + record-layer write path) over a fake transport, with
  * the chrome-140 profile from `@browsercore/profiles` 0.2.4 and a
  * deterministic random source so the RFC 8701 GREASE sentinels are stable,
@@ -194,6 +194,10 @@ describe("REAL ClientHello emission — chrome-140 vs oracle", () => {
             profile: config,
             events: captureEventProvider(),
             crypto: deterministicCrypto,
+            // The handshake never reaches a server certificate (it parks on the
+            // fake transport's read), so there is nothing to verify against and
+            // the verifying default would reject the options before any write.
+            certificateVerification: "none",
         });
         // The handshake parks on the fake transport's read (no ServerHello);
         // we only need the client's opening record.

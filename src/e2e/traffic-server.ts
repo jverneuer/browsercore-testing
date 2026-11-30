@@ -57,12 +57,18 @@ export class TrafficServer {
 
     public readonly host: string;
     public readonly port: number;
+    /**
+     * DER leaf this server presents on the wire. A verifying client has nothing
+     * else to anchor to, so tests pin these bytes as their trust anchor.
+     */
+    public readonly certDer: Uint8Array;
 
-    private constructor(server: Server, ctx: SecureContext, host: string, port: number) {
+    private constructor(server: Server, ctx: SecureContext, host: string, port: number, certDer: Uint8Array) {
         this.server = server;
         this.ctx = ctx;
         this.host = host;
         this.port = port;
+        this.certDer = certDer;
     }
 
     /** Start listening on an ephemeral port on 127.0.0.1. */
@@ -83,7 +89,7 @@ export class TrafficServer {
                     reject(new Error("traffic server did not bind"));
                     return;
                 }
-                const traffic = new TrafficServer(server, ctx, addr.address, addr.port);
+                const traffic = new TrafficServer(server, ctx, addr.address, addr.port, certDer);
                 traffic.attach();
                 resolve(traffic);
             });

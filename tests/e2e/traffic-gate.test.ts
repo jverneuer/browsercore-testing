@@ -7,15 +7,23 @@
  * nonce construction, or record parsing is wrong, this test fails.
  *
  * This is the deterministic, network-free reproduction for Bug 6.
+ *
+ * The second describe pins the certificate-verification DEFAULT of the pinned
+ * tls 0.5.0 stack on the same fixture: an absent `certificateVerification`
+ * verifies Chrome-style, so an anchorless client fails before any I/O and an
+ * untrusted leaf fails with a typed certificate error, while the server's own
+ * leaf supplied as the trust anchor verifies.
  */
 
 import { describe, expect, it } from "vitest";
 import { EventEmitter } from "node:events";
 import { connect as netConnect, type Socket } from "node:net";
-import { connectTls } from "@browsercore/tls";
+import { connectTls, TlsCertificateError, TlsOptionsError } from "@browsercore/tls";
 import { nodeCryptoProvider as crypto } from "../../src/reference/node-crypto-provider.js";
 import type { EventProvider } from "@browsercore/contracts";
 import { TrafficServer } from "../../src/e2e/traffic-server.js";
+import { generateSelfSignedCert } from "../../src/e2e/cert-gen.js";
+import { CaptureTransport, captureEventProvider } from "./emission-fakes.js";
 import type { Transport, TransportState } from "@browsercore/transport";
 import type { ClientHelloConfig } from "@browsercore/tls";
 import { TLS_1_3 } from "@browsercore/tls";
@@ -136,8 +144,9 @@ describe("Bug 6: AES-128-GCM record decryption (e2e traffic)", () => {
             events,
             serverName: "localhost",
             profile: TRAFFIC_PROFILE,
-            // Self-signed cert: skip chain verification, hostname still validates
-            trustAnchors: [],
+            // Throwaway self-signed cert: this gate pins record decryption, not
+            // chain verification, so verification is switched off.
+            certificateVerification: "none",
         });
 
         // Handshake completed
@@ -169,7 +178,9 @@ describe("Bug 6: AES-128-GCM record decryption (e2e traffic)", () => {
             events,
             serverName: "localhost",
             profile: TRAFFIC_PROFILE,
-            trustAnchors: [],
+            // Throwaway self-signed cert: this gate pins record decryption, not
+            // chain verification, so verification is switched off.
+            certificateVerification: "none",
         });
 
         const handshake = await handshakeResult;
@@ -179,6 +190,82 @@ describe("Bug 6: AES-128-GCM record decryption (e2e traffic)", () => {
         const response = await conn.read();
         const body = new TextDecoder().decode(response.payload);
         expect(body).toContain("TRAFFIC_GATE_OK_BUG6");
+
+        await conn.close();
+        await server.stop();
+    }, 10000);
+});
+
+/** Capture a rejection so assertions can narrow the error by class, not message. */
+async function captureRejection(promise: Promise<unknown>): Promise<unknown> {
+    try {
+        await promise;
+    } catch (error: unknown) {
+        return error;
+    }
+    throw new Error("expected the promise to reject, but it resolved");
+}
+
+describe("certificate verification default (tls 0.5.0)", () => {
+    it("rejects an absent certificateVerification with no anchors before any I/O", async () => {
+        const transport = new CaptureTransport();
+        const rejection = await captureRejection(connectTls({
+            transport,
+            crypto,
+            events: captureEventProvider(),
+            serverName: "localhost",
+            profile: TRAFFIC_PROFILE,
+        }));
+
+        expect(rejection).toBeInstanceOf(TlsOptionsError);
+        expect(transport.writes).toHaveLength(0);
+    }, 10000);
+
+    it("fails an untrusted leaf with a typed certificate error under the default", async () => {
+        const server = await TrafficServer.start();
+        const transport = new TcpClientTransport(server.host, server.port);
+        try {
+            const rejection = await captureRejection(connectTls({
+                transport,
+                crypto,
+                events: new NodeEventProvider(),
+                serverName: "localhost",
+                profile: TRAFFIC_PROFILE,
+                // A structurally valid anchor — for some other server. The leaf
+                // this server presents chains to nothing the client trusts.
+                trustAnchors: [generateSelfSignedCert().certDer],
+            }));
+
+            expect(rejection).toBeInstanceOf(TlsCertificateError);
+            if (!(rejection instanceof TlsCertificateError)) {
+                throw new Error(`expected a TlsCertificateError, got ${String(rejection)}`);
+            }
+            expect(rejection.reason).toBe("self-signed");
+        } finally {
+            await transport.close();
+            await server.stop();
+        }
+    }, 10000);
+
+    it("verifies the server leaf pinned to the supplied anchor under the default", async () => {
+        const server = await TrafficServer.start();
+        const handshakeResult = server.waitForHandshake(5000);
+        const transport = new TcpClientTransport(server.host, server.port);
+
+        const conn = await connectTls({
+            transport,
+            crypto,
+            events: new NodeEventProvider(),
+            serverName: "localhost",
+            profile: TRAFFIC_PROFILE,
+            trustAnchors: [server.certDer],
+        });
+
+        const handshake = await handshakeResult;
+        expect(handshake.protocolVersion).toBe("TLSv1.3");
+
+        const response = await conn.read();
+        expect(new TextDecoder().decode(response.payload)).toContain("TRAFFIC_GATE_OK_BUG6");
 
         await conn.close();
         await server.stop();
