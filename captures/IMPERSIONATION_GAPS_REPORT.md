@@ -8,13 +8,13 @@
 
 ## Executive summary
 
-curl-impersonate is the most widely-deployed open-source TLS+HTTP/2 impersonator and is **highly reliable at the TLS ClientHello layer** (JA3/JA4) for the specific browser builds it ships profiles for — its patched BoringSSL/NSS produces byte-identical ClientHellos for those snapshots. It is **significantly less reliable once detectors look beyond JA3** (full HTTP/2 frame trees, GREASE entropy, TCP/IP stack, post-quantum/ECH extensions, behavioral signals), and its static profiles **rot stale within weeks** of a real browser release. For our stack, this means: treat curl-impersonate goldens as a trustworthy source for the *connection preface + single-request fingerprint* of a pinned browser version, but do **not** trust it for GREASE rotation, full PRIORITY dependency trees, TCP/IP fingerprint parity, ECH, post-quantum, HTTP/3, or any post-handshake behavioral signal.
+curl-impersonate is the most widely-deployed open-source TLS+HTTP/2 impersonator and is **highly reliable at the TLS ClientHello layer** (JA3/JA4) for the specific browser builds it ships profiles for. Its patched BoringSSL/NSS produces byte-identical ClientHellos for those snapshots. It is **significantly less reliable once detectors look beyond JA3** (full HTTP/2 frame trees, GREASE entropy, TCP/IP stack, post-quantum/ECH extensions, behavioral signals), and its static profiles **rot stale within weeks** of a real browser release. For our stack, this means: treat curl-impersonate goldens as a trustworthy source for the *connection preface + single-request fingerprint* of a pinned browser version, but do **not** trust it for GREASE rotation, full PRIORITY dependency trees, TCP/IP fingerprint parity, ECH, post-quantum, HTTP/3, or any post-handshake behavioral signal.
 
 ---
 
 ## 1. Where curl-impersonate is reliable
 
-These are the claims with the strongest evidence. For each, curl-impersonate does what it advertises — and we rely on it for the same in our golden captures.
+These are the claims with the strongest evidence. For each, curl-impersonate does what it advertises, and we rely on it for the same in our golden captures.
 
 ### 1.1 TLS ClientHello (JA3) for pinned browser versions
 
@@ -24,15 +24,15 @@ curl-impersonate patches BoringSSL (Chrome targets) or NSS (Firefox targets) so 
 - Project README and per-target profiles: <https://github.com/lwthiker/curl-impersonate>
 - JA3 verification on public checkers: <https://tls.peet.ws/api/all>, <https://browserleaks.com/tls>
 
-**Our relevance:** Our existing `testing/captures/chrome-140/tls/client_hello.bin` and `firefox-128/tls/client_hello.bin` were produced by curl-impersonate and are treated as golden for Category 14 comparison. This is sound — for the specific profile/version pair, the TLS layer is trustworthy.
+**Our relevance:** Our existing `captures/chrome-140/tls/client_hello.bin` and `firefox-128/tls/client_hello.bin` are synthetic 96-byte stubs, not curl-impersonate output (see DIVERGENCE_REPORT.md §2.2); the real captures in `captures/chrome-131`, `firefox-133`, and `safari-17` come from this path. For the specific profile/version pair, the TLS layer is trustworthy.
 
 ### 1.2 JA4 (TLS) for supported targets
 
-JA4 (FoxIO) improves on JA3 by sorting ciphers and (most) extensions, stripping GREASE, and incorporating ALPN, signature algorithms, and supported_versions into a structured, readable fingerprint [4]. curl-impersonate's Chrome profiles produce JA4 strings that match live Chrome when the profile version is current — this is because JA4's GREASE-stripping and sorting algorithm deliberately filters out the static-GREASE artifact that breaks raw JA3 matching [4][5].
+JA4 (FoxIO) improves on JA3 by sorting ciphers and (most) extensions, stripping GREASE, and incorporating ALPN, signature algorithms, and supported_versions into a structured, readable fingerprint [4]. curl-impersonate's Chrome profiles produce JA4 strings that match live Chrome when the profile version is current, because JA4's GREASE-stripping and sorting algorithm deliberately filters out the static-GREASE artifact that breaks raw JA3 matching [4][5].
 
 **Evidence:** FoxIO JA4 spec and the curl-impersonate README both confirm JA4 parity for supported targets [4].
 
-**Caveat:** JA4 parity is only as current as the profile. A `chrome110` profile still produces a *consistent* JA4, but it is the JA4 of a Chrome that real browsers stopped shipping years ago — detectors penalize it [5][6].
+**Caveat:** JA4 parity is only as current as the profile. A `chrome110` profile still produces a *consistent* JA4, but it is the JA4 of a Chrome that real browsers stopped shipping years ago, and detectors penalize it [5][6].
 
 ### 1.3 HTTP/2 SETTINGS frame values and order
 
@@ -81,7 +81,7 @@ Real Chrome **randomly selects** a GREASE codepoint (from `0x0a0a, 0x1a1a, …, 
 Browser TLS stacks change with almost every Chrome major (and often minor) release [5][6][15]. curl-impersonate profiles are **snapshots**. As of 2024–2025, the useful half-life of a static profile against competent bot management is reported as **weeks to a few months** [5][6]. Specific reports:
 - `chrome110`, `chrome116`, `chrome120` profiles are "widely blacklisted" and detected as non-browser [2][15].
 - `chrome124`, `chrome126`, `chrome130` profiles were reported broken/outdated by late 2024 against Cloudflare and Akamai [16].
-- Each stale profile ships a JA4, HTTP/2 SETTINGS vector, and `sec-ch-ua` string that no longer matches current Chrome — a cross-layer inconsistency that modern detectors exploit [5][6][15][16].
+- Each stale profile ships a JA4, HTTP/2 SETTINGS vector, and `sec-ch-ua` string that no longer matches current Chrome, a cross-layer inconsistency that modern detectors exploit [5][6][15][16].
 
 **Evidence:** GitHub issues on lwthiker/curl-impersonate and on the curl-cffi wrapper (search `chrome 124 OR chrome 126 OR chrome 130 fingerprint broken`) [16]; bot-detection vendor changelogs noting "JA4 version vs. UA version" mismatches [5].
 
@@ -121,7 +121,7 @@ Modern Chrome and Firefox send the `encrypted_client_hello` extension when ECH i
 
 ### 2.8 Post-quantum hybrid key shares missing from older profiles
 
-Current Chrome advertises the X25519Kyber768 (ML-KEM-768) hybrid key share via the `0x6399` codepoint in both `supported_groups` and `key_share` [27]. Older curl-impersonate Chrome profiles list only classical groups (X25519, P-256, P-384) — a fingerprint divergence from current Chrome that JA4 exposes [27][28].
+Current Chrome advertises the X25519MLKEM768 hybrid key share via the `4588` (`0x11ec`) codepoint in both `supported_groups` and `key_share`; Chrome 124 through 130 used the older X25519Kyber768 draft codepoint `0x6399` (25497) [27]. Older curl-impersonate Chrome profiles list only classical groups (X25519, P-256, P-384), a fingerprint divergence from current Chrome that JA4 exposes [27][28].
 
 **Evidence:** Chrome release notes and BoringSSL docs; curl-impersonate issue tracker for PQ-related feature requests [27].
 
@@ -183,7 +183,7 @@ This matrix maps every major signal category to (a) whether curl-impersonate cov
 > verbatim below exactly as committed on `origin/main`, so this dated report
 > is never rewritten silently.
 >
-> - **Row 5** — original: "| 5 | TLS | GREASE rotation (per-connection
+> - **Row 5**, original: "| 5 | TLS | GREASE rotation (per-connection
 >   randomization) | **No** (static) | **No** | Known gap in both; high-value
 >   fix. |". The "our stack: **No**" cell is false: the handshake driver draws
 >   all five GREASE sentinels per connection from `crypto.randomBytes`
@@ -191,14 +191,14 @@ This matrix maps every major signal category to (a) whether curl-impersonate cov
 >   chrome-140 profile sets `grease: true`, and the emission suite asserts the
 >   per-slot sentinels (`tests/e2e/emission-clienthello.test.ts`). Corrected
 >   to **Yes**.
-> - **Row 8** — original: "| 8 | TLS | ECH (encrypted_client_hello) |
+> - **Row 8**, original: "| 8 | TLS | ECH (encrypted_client_hello) |
 >   **Partial** | **No** | Not in our profiles yet. |". Extension 65037
 >   (encrypted_client_hello) IS in the chrome-140 `extensionOrder` and the
 >   builder emits a per-connection ECH GREASE body (tls
->   `dist/handshake/client-hello.js`, `encodeEchGrease`) — GREASE only, no
+>   `dist/handshake/client-hello.js`, `encodeEchGrease`); GREASE only, no
 >   real ECH, which is the same semantics curl-impersonate's **Partial**
 >   describes. Corrected to **Partial**.
-> - **Row 9** — original: "| 9 | TLS | Post-quantum hybrid key share
+> - **Row 9**, original: "| 9 | TLS | Post-quantum hybrid key share
 >   (X25519Kyber768) | **Partial** (newer only) | **No** | Not in chrome-140
 >   profile. |". The "Not in chrome-140 profile" note is false:
 >   `@browsercore/profiles` 0.2.6 pins `keyShareGroups:
@@ -209,7 +209,7 @@ This matrix maps every major signal category to (a) whether curl-impersonate cov
 >   `tests/e2e/emission-clienthello.test.ts`). The row's X25519Kyber768 name
 >   is the Kyber draft this report was written under; the stack implements its
 >   FIPS-203 ML-KEM successor. Corrected to **Yes**.
-> - **Row 11** — original: "| 11 | TLS | ALPS (Application-Layer Protocol
+> - **Row 11**, original: "| 11 | TLS | ALPS (Application-Layer Protocol
 >   Settings) | **Yes** (Chrome) | **No** | **Gap** — not currently emitted by
 >   our stack. |". The "our stack: **No**" cell is false:
 >   `@browsercore/profiles` 0.2.6 pins extension 17613 (`application_settings`)
@@ -220,23 +220,23 @@ This matrix maps every major signal category to (a) whether curl-impersonate cov
 >   chrome-140 ClientHello carries the 5-byte h2-only ALPS body
 >   (`tests/e2e/emission-clienthello.test.ts`, "carries the h2-only 5-byte
 >   ALPS body"). Corrected to **Yes**.
-> - **Row 12** — original: "| 12 | TLS | Session resumption / 0-RTT behavior |
+> - **Row 12**, original: "| 12 | TLS | Session resumption / 0-RTT behavior |
 >   **Partial** | **Partial** | We resume tickets; browser-specific ticket
 >   age/PSK details unverified. |". Nothing is resumed. The connection parses
 >   NewSessionTicket and derives/stores a resumption PSK (`@browsercore/tls`
 >   `dist/session/session-cache.js`, `parseNewSessionTicket`), but the
 >   ClientHello builder unconditionally skips `pre_shared_key`
->   (`dist/handshake/client-hello.js` — no PSK identities are ever
+>   (`dist/handshake/client-hello.js`; no PSK identities are ever
 >   configurable), and `getResumptionTicket()` has no caller anywhere outside
 >   the tls package's own tests (checked every installed `@browsercore/*` dist
 >   plus this repo's `src/` and `tests/`). Neither PSK resumption nor 0-RTT is
 >   ever offered on the wire. Corrected to **No**.
-> - **Row 14** — original: "| 14 | HTTP/2 | Initial connection WINDOW_UPDATE |
+> - **Row 14**, original: "| 14 | HTTP/2 | Initial connection WINDOW_UPDATE |
 >   **Yes** (15663105) | **Unverified** | Should be tested against golden. |".
 >   It is now verified: `tests/e2e/emission-h2-prelude.test.ts` asserts the
 >   stream-0 WINDOW_UPDATE increment equals the oracle's 15663105. Corrected
 >   to **Yes**.
-> - **Row 18** — original: "| 18 | HTTP/2 | Stream priority (single-request
+> - **Row 18**, original: "| 18 | HTTP/2 | Stream priority (single-request
 >   weight/dependency) | **Yes** | **Unverified** | |". It is now verified:
 >   `tests/e2e/emission-h2-prelude.test.ts` asserts the HEADERS priority block
 >   (flags 0x25, weight 256, exclusive) and the `priority: u=0, i` header
@@ -253,9 +253,9 @@ This matrix maps every major signal category to (a) whether curl-impersonate cov
 
 These are the byte-level and behavioral fields most likely to diverge between a curl-impersonate capture and a real browser in the wild. Each is cited and labeled with the detection risk.
 
-### 4.1 GREASE (RFC 8701) — values and entropy
+### 4.1 GREASE (RFC 8701): values and entropy
 
-- **What it is:** Reserved codepoints (`0x0a0a, 0x1a1a, …, 0xfafa`) that clients insert into cipher suites, extensions, supported_groups, key_share, signature algorithms, and (in newer Chrome) SETTINGS — one of each per category, **randomized per connection** [12][13].
+- **What it is:** Reserved codepoints (`0x0a0a, 0x1a1a, …, 0xfafa`) that clients insert into cipher suites, extensions, supported_groups, key_share, signature algorithms, and (in newer Chrome) SETTINGS, one of each per category, **randomized per connection** [12][13].
 - **Real-browser behavior:** Every handshake gets a fresh random choice.
 - **curl-impersonate:** Static per profile, chosen when the profile was captured. Stable across connections [12][13].
 - **Detection risk:** **High** for any system that tracks per-IP GREASE entropy. A history of identical GREASE values is a near-certain non-browser signal [12][13][14].
@@ -265,7 +265,7 @@ These are the byte-level and behavioral fields most likely to diverge between a 
 ### 4.2 Extension order
 
 - Even with identical extension *contents*, the **order** of extensions in the ClientHello changes the JA3 hash and contributes to JA4 [1][2][3]. Real Chrome has a fairly stable but **version-dependent** order; curl-impersonate forces it via patches to BoringSSL/NSS [1][2].
-- **Risk:** Low for pinned-target profiles (it matches), but rises the moment Chrome reorders extensions in a new release — at which point the old profile is wrong until patched [5][6].
+- **Risk:** Low for pinned-target profiles (it matches), but rises the moment Chrome reorders extensions in a new release, at which point the old profile is wrong until patched [5][6].
 - **Our risk:** Same as curl-impersonate for the pinned profile; inheriting drift when Chrome moves.
 - **Source:** [1][2][3][5][6].
 
@@ -329,15 +329,15 @@ These are the byte-level and behavioral fields most likely to diverge between a 
 
 ### 5.1 What to test (high value)
 
-1. **GREASE rotation.** This is the single most-documented giveaway that a ClientHello is from an impersonator, not a browser [12][13][14]. Our stack does rotate: the tls handshake driver draws all five GREASE slots per connection and the emission suite pins the per-slot sentinels (see the §3 erratum). Remaining: capture repeated real-browser ClientHellos and compare the sentinel distribution and slot categories against ours (ciphers, extensions, groups, key_share, and — for very new Chrome — SETTINGS).
+1. **GREASE rotation.** This is the single most-documented giveaway that a ClientHello is from an impersonator, not a browser [12][13][14]. Our stack does rotate: the tls handshake driver draws all five GREASE slots per connection and the emission suite pins the per-slot sentinels (see the §3 erratum). Remaining: capture repeated real-browser ClientHellos and compare the sentinel distribution and slot categories against ours (ciphers, extensions, groups, key_share and, for very new Chrome, SETTINGS).
 
-2. **JA4 parity against current Chrome/Firefox.** Not just JA3 — JA4 is what modern detectors use [4][5]. Validate our pinned profiles against <https://tls.peet.ws/api/all> or a local JA4 calculator; track drift.
+2. **JA4 parity against current Chrome/Firefox.** Not just JA3. JA4 is what modern detectors use [4][5]. Validate our pinned profiles against <https://tls.peet.ws/api/all> or a local JA4 calculator; track drift.
 
 3. **Cross-layer consistency.** A `sec-ch-ua: "Chrome";v="131"` with a JA4 of Chrome 110 is an instant flag [5][6]. Pin the TLS fingerprint, H2 SETTINGS, header order, and `sec-ch-ua` to the **same browser build** and re-pin on every browser release.
 
 4. **ALPS.** curl-impersonate emits the Application-Layer Protocol Settings extension for Chrome targets [33]. Our stack emits it too for chrome-131+ targets (extension 17613; see the §3 erratum). Remaining: confirm whether current Chrome ALPS presence is expected by major detectors.
 
-5. **HTTP/2 full preface + first request frame sequence.** Capture our output next to a real Chrome netlog/Wireshark dump for the **same request** and diff the frame types, order, and values — SETTINGS, WINDOW_UPDATE, PRIORITY, HEADERS (incl. padding), DATA. Automate this as a regression test.
+5. **HTTP/2 full preface + first request frame sequence.** Capture our output next to a real Chrome netlog/Wireshark dump for the **same request** and diff the frame types, order, and values: SETTINGS, WINDOW_UPDATE, PRIORITY, HEADERS (incl. padding), DATA. Automate this as a regression test.
 
 6. **HTTP/2 HEADERS padding.** Verify whether our frames carry the `PADDED` flag with the same distribution as the target browser; this is a known H2 fingerprint signal [32].
 
@@ -358,14 +358,14 @@ These are the byte-level and behavioral fields most likely to diverge between a 
 
 Given modern bot-detection (Cloudflare, Akamai, DataDome, Kasada, PerimeterX, Shape), the **highest-value** signals to get right, in order:
 
-1. **TLS ClientHello parity (JA4)** — cipher order, extension order, groups, sigalgs, ALPN, supported_versions. This is the first filter.
-2. **GREASE randomization** — increasingly the signal that separates "real browser" from "impersonator" once JA4 is matched.
-3. **HTTP/2 SETTINGS + initial WINDOW_UPDATE + pseudo-header order** — the second major filter after TLS.
-4. **Header order / sec-ch-ua consistency with the TLS fingerprint** — cross-layer consistency.
-5. **HTTP/2 PRIORITY + padding behavior** — deeper inspection; matters for aggressive detectors.
-6. **ECH / post-quantum / ALPS** — forward-looking; current Chrome has them, older impersonators don't.
-7. **TCP/IP stack** — lower weight for most current detectors, but present in p0f-style and correlation checks.
-8. **Behavioral / JS / browser-API** — out of scope for any pure protocol-level impersonator including us; only real-browser automation can address these.
+1. **TLS ClientHello parity (JA4)**: cipher order, extension order, groups, sigalgs, ALPN, supported_versions. This is the first filter.
+2. **GREASE randomization**: increasingly the signal that separates "real browser" from "impersonator" once JA4 is matched.
+3. **HTTP/2 SETTINGS + initial WINDOW_UPDATE + pseudo-header order**: the second major filter after TLS.
+4. **Header order / sec-ch-ua consistency with the TLS fingerprint**: cross-layer consistency.
+5. **HTTP/2 PRIORITY + padding behavior**: deeper inspection; matters for aggressive detectors.
+6. **ECH / post-quantum / ALPS**: forward-looking; current Chrome has them, older impersonators don't.
+7. **TCP/IP stack**: lower weight for most current detectors, but present in p0f-style and correlation checks.
+8. **Behavioral / JS / browser-API**: out of scope for any pure protocol-level impersonator including us; only real-browser automation can address these.
 
 ---
 
@@ -425,7 +425,7 @@ Given modern bot-detection (Cloudflare, Akamai, DataDome, Kasada, PerimeterX, Sh
 | §4 — Field-level risks | **Medium** | Specific byte-level claims (GREASE, WINDOW_UPDATE, SETTINGS values) are well-cited. Subtler fields (exact padding distributions, per-stream PRIORITY_UPDATE behavior) are based on fewer public sources and should be re-verified against a fresh browser capture. |
 | §5 — Recommendations | **Medium** | Priority ordering reflects the consensus in the cited sources and public detector behavior, but exact feature weights inside Cloudflare/Akamai/DataDome are proprietary and unverifiable. |
 
-**Overall assessment:** The TLS-and-basic-HTTP/2 picture is well-supported. The "beyond JA3" picture (full H2 trees, ECH, PQ, QUIC, TCP/IP) is structurally well-documented but specific version-level claims age quickly — re-verify before acting on any single-profile claim older than one browser-release cycle.
+**Overall assessment:** The TLS-and-basic-HTTP/2 picture is well-supported. The "beyond JA3" picture (full H2 trees, ECH, PQ, QUIC, TCP/IP) is structurally well-documented but specific version-level claims age quickly; re-verify before acting on any single-profile claim older than one browser-release cycle.
 
 ---
 
