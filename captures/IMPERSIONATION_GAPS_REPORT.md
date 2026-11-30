@@ -183,7 +183,7 @@ This matrix maps every major signal category to (a) whether curl-impersonate cov
 > verbatim below exactly as committed on `origin/main`, so this dated report
 > is never rewritten silently.
 >
-> - **Row 5**: original: "| 5 | TLS | GREASE rotation (per-connection
+> - **Row 5**, original: "| 5 | TLS | GREASE rotation (per-connection
 >   randomization) | **No** (static) | **No** | Known gap in both; high-value
 >   fix. |". The "our stack: **No**" cell is false: the handshake driver draws
 >   all five GREASE sentinels per connection from `crypto.randomBytes`
@@ -191,14 +191,14 @@ This matrix maps every major signal category to (a) whether curl-impersonate cov
 >   chrome-140 profile sets `grease: true`, and the emission suite asserts the
 >   per-slot sentinels (`tests/e2e/emission-clienthello.test.ts`). Corrected
 >   to **Yes**.
-> - **Row 8**: original: "| 8 | TLS | ECH (encrypted_client_hello) |
+> - **Row 8**, original: "| 8 | TLS | ECH (encrypted_client_hello) |
 >   **Partial** | **No** | Not in our profiles yet. |". Extension 65037
 >   (encrypted_client_hello) IS in the chrome-140 `extensionOrder` and the
 >   builder emits a per-connection ECH GREASE body (tls
 >   `dist/handshake/client-hello.js`, `encodeEchGrease`); GREASE only, no
 >   real ECH, which is the same semantics curl-impersonate's **Partial**
 >   describes. Corrected to **Partial**.
-> - **Row 9**: original: "| 9 | TLS | Post-quantum hybrid key share
+> - **Row 9**, original: "| 9 | TLS | Post-quantum hybrid key share
 >   (X25519Kyber768) | **Partial** (newer only) | **No** | Not in chrome-140
 >   profile. |". The "Not in chrome-140 profile" note is false:
 >   `@browsercore/profiles` 0.2.6 pins `keyShareGroups:
@@ -209,7 +209,7 @@ This matrix maps every major signal category to (a) whether curl-impersonate cov
 >   `tests/e2e/emission-clienthello.test.ts`). The row's X25519Kyber768 name
 >   is the Kyber draft this report was written under; the stack implements its
 >   FIPS-203 ML-KEM successor. Corrected to **Yes**.
-> - **Row 11**: original: "| 11 | TLS | ALPS (Application-Layer Protocol
+> - **Row 11**, original: "| 11 | TLS | ALPS (Application-Layer Protocol
 >   Settings) | **Yes** (Chrome) | **No** | **Gap** — not currently emitted by
 >   our stack. |". The "our stack: **No**" cell is false:
 >   `@browsercore/profiles` 0.2.6 pins extension 17613 (`application_settings`)
@@ -220,7 +220,7 @@ This matrix maps every major signal category to (a) whether curl-impersonate cov
 >   chrome-140 ClientHello carries the 5-byte h2-only ALPS body
 >   (`tests/e2e/emission-clienthello.test.ts`, "carries the h2-only 5-byte
 >   ALPS body"). Corrected to **Yes**.
-> - **Row 12**: original: "| 12 | TLS | Session resumption / 0-RTT behavior |
+> - **Row 12**, original: "| 12 | TLS | Session resumption / 0-RTT behavior |
 >   **Partial** | **Partial** | We resume tickets; browser-specific ticket
 >   age/PSK details unverified. |". Nothing is resumed. The connection parses
 >   NewSessionTicket and derives/stores a resumption PSK (`@browsercore/tls`
@@ -231,12 +231,12 @@ This matrix maps every major signal category to (a) whether curl-impersonate cov
 >   the tls package's own tests (checked every installed `@browsercore/*` dist
 >   plus this repo's `src/` and `tests/`). Neither PSK resumption nor 0-RTT is
 >   ever offered on the wire. Corrected to **No**.
-> - **Row 14**: original: "| 14 | HTTP/2 | Initial connection WINDOW_UPDATE |
+> - **Row 14**, original: "| 14 | HTTP/2 | Initial connection WINDOW_UPDATE |
 >   **Yes** (15663105) | **Unverified** | Should be tested against golden. |".
 >   It is now verified: `tests/e2e/emission-h2-prelude.test.ts` asserts the
 >   stream-0 WINDOW_UPDATE increment equals the oracle's 15663105. Corrected
 >   to **Yes**.
-> - **Row 18**: original: "| 18 | HTTP/2 | Stream priority (single-request
+> - **Row 18**, original: "| 18 | HTTP/2 | Stream priority (single-request
 >   weight/dependency) | **Yes** | **Unverified** | |". It is now verified:
 >   `tests/e2e/emission-h2-prelude.test.ts` asserts the HEADERS priority block
 >   (flags 0x25, weight 256, exclusive) and the `priority: u=0, i` header
