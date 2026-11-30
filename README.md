@@ -244,13 +244,13 @@ carry over unchanged.
 | `@browsercore/contracts` | 0.2.11 |
 | `@browsercore/transport` | 0.2.14 |
 | `@browsercore/crypto` | 0.2.9 |
-| `@browsercore/tls` | 0.4.29 |
+| `@browsercore/tls` | 0.5.0 |
 | `@browsercore/http1` | 0.2.11 |
 | `@browsercore/http2` | 0.2.21 |
 | `@browsercore/profiles` | 0.2.8 |
 | `@browsercore/cookies` | 0.2.4 |
 | `@browsercore/compression` | 0.2.3 |
-| `@browsercore/fetch` | 0.2.36 |
+| `@browsercore/fetch` | 0.3.0 |
 
 ## Contributing
 

@@ -229,6 +229,10 @@ async function readAll(conn: TlsConnection): Promise<string> {
                 events,
                 serverName: "example.com",
                 profile: PROFILE,
+                // This gate pins the TCP → TLS → HTTP round-trip, not chain
+                // verification; the verifying default would demand anchors this
+                // offline-gated test has no source for.
+                certificateVerification: "none",
                 onDebug: (msg: string) => console.error(`[tls-debug] ${msg}`),
             });
 
