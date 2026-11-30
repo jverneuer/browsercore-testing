@@ -149,14 +149,14 @@ This matrix maps every major signal category to (a) whether curl-impersonate cov
 | 2 | TLS | Extension order | **Yes** (pinned) | **Yes** | Version-specific; see §4. |
 | 3 | TLS | supported_groups / key_share order | **Yes** (pinned) | **Yes** | |
 | 4 | TLS | signature_algorithms order | **Yes** (pinned) | **Yes** | |
-| 5 | TLS | GREASE rotation (per-connection randomization) | **No** (static) | **Yes** | All five GREASE slots drawn per connection (tls handshake-driver) — see the erratum below. |
+| 5 | TLS | GREASE rotation (per-connection randomization) | **No** (static) | **Yes** | All five GREASE slots drawn per connection (tls handshake-driver), see the erratum below. |
 | 6 | TLS | ALPN | **Yes** (h2 / http1.1) | **Yes** | |
 | 7 | TLS | supported_versions | **Yes** | **Yes** | |
-| 8 | TLS | ECH (encrypted_client_hello) | **Partial** | **Partial** | ECH GREASE (extension 65037) emitted per connection; no real ECH — see the erratum below. |
-| 9 | TLS | Post-quantum hybrid key share (X25519Kyber768) | **Partial** (newer only) | **Yes** | chrome-140 shares X25519MLKEM768 (the Kyber draft's ML-KEM successor), 1216-byte entry — see the erratum below. |
+| 8 | TLS | ECH (encrypted_client_hello) | **Partial** | **Partial** | ECH GREASE (extension 65037) emitted per connection; no real ECH, see the erratum below. |
+| 9 | TLS | Post-quantum hybrid key share (X25519Kyber768) | **Partial** (newer only) | **Yes** | chrome-140 shares X25519MLKEM768 (the Kyber draft's ML-KEM successor), 1216-byte entry, see the erratum below. |
 | 10 | TLS | compress_certificate (CertComp) | **Yes** (Chrome) | **Yes** | |
-| 11 | TLS | ALPS (Application-Layer Protocol Settings) | **Yes** (Chrome) | **Yes** | Emitted for chrome-131+ targets (extension 17613 in the chrome-140 extensionOrder) — see the erratum below. |
-| 12 | TLS | Session resumption / 0-RTT behavior | **Partial** | **No** | NewSessionTicket is parsed and a resumption PSK derived + stored, but no ClientHello ever offers `pre_shared_key` — see the erratum below. |
+| 11 | TLS | ALPS (Application-Layer Protocol Settings) | **Yes** (Chrome) | **Yes** | Emitted for chrome-131+ targets (extension 17613 in the chrome-140 extensionOrder), see the erratum below. |
+| 12 | TLS | Session resumption / 0-RTT behavior | **Partial** | **No** | NewSessionTicket is parsed and a resumption PSK derived + stored, but no ClientHello ever offers `pre_shared_key`, see the erratum below. |
 | 13 | HTTP/2 | SETTINGS values + order | **Yes** | **Yes** | Verified by our `settings.bin` golden. |
 | 14 | HTTP/2 | Initial connection WINDOW_UPDATE | **Yes** (15663105) | **Yes** | Asserted against the oracle increment by tests/e2e/emission-h2-prelude.test.ts. |
 | 15 | HTTP/2 | Pseudo-header order (`:method :authority :scheme :path`) | **Yes** | **Yes** | |
@@ -419,11 +419,11 @@ Given modern bot-detection (Cloudflare, Akamai, DataDome, Kasada, PerimeterX, Sh
 
 | Section | Confidence | Reasoning |
 |---------|-----------|-----------|
-| §1 — Where curl-impersonate is reliable | **High** | Multiple converging sources; verified by public JA3/JA4 checkers and packet-capture diffs; matches our own golden-capture methodology. |
-| §2 — Known failure modes | **Medium–High** | Most gaps are documented in project issues, community reports, or vendor public docs. GREASE-static, TCP-not-covered, no-JS, and profile drift are repeatedly and independently confirmed. Safari weakness and OS drift are slightly more anecdotal but consistently reported. |
-| §3 — Signal coverage matrix | **Medium** | Built from §1/§2 evidence plus our codebase inspection. Cells marked "Unverified" are honest gaps in our testing, not claims. The "curl-impersonate" columns are Medium–High confidence; the "@browsercore" columns are high where tied to existing goldens and medium where not yet verified against a real browser capture. |
-| §4 — Field-level risks | **Medium** | Specific byte-level claims (GREASE, WINDOW_UPDATE, SETTINGS values) are well-cited. Subtler fields (exact padding distributions, per-stream PRIORITY_UPDATE behavior) are based on fewer public sources and should be re-verified against a fresh browser capture. |
-| §5 — Recommendations | **Medium** | Priority ordering reflects the consensus in the cited sources and public detector behavior, but exact feature weights inside Cloudflare/Akamai/DataDome are proprietary and unverifiable. |
+| §1: Where curl-impersonate is reliable | **High** | Multiple converging sources; verified by public JA3/JA4 checkers and packet-capture diffs; matches our own golden-capture methodology. |
+| §2: Known failure modes | **Medium–High** | Most gaps are documented in project issues, community reports, or vendor public docs. GREASE-static, TCP-not-covered, no-JS, and profile drift are repeatedly and independently confirmed. Safari weakness and OS drift are slightly more anecdotal but consistently reported. |
+| §3: Signal coverage matrix | **Medium** | Built from §1/§2 evidence plus our codebase inspection. Cells marked "Unverified" are honest gaps in our testing, not claims. The "curl-impersonate" columns are Medium–High confidence; the "@browsercore" columns are high where tied to existing goldens and medium where not yet verified against a real browser capture. |
+| §4: Field-level risks | **Medium** | Specific byte-level claims (GREASE, WINDOW_UPDATE, SETTINGS values) are well-cited. Subtler fields (exact padding distributions, per-stream PRIORITY_UPDATE behavior) are based on fewer public sources and should be re-verified against a fresh browser capture. |
+| §5: Recommendations | **Medium** | Priority ordering reflects the consensus in the cited sources and public detector behavior, but exact feature weights inside Cloudflare/Akamai/DataDome are proprietary and unverifiable. |
 
 **Overall assessment:** The TLS-and-basic-HTTP/2 picture is well-supported. The "beyond JA3" picture (full H2 trees, ECH, PQ, QUIC, TCP/IP) is structurally well-documented but specific version-level claims age quickly; re-verify before acting on any single-profile claim older than one browser-release cycle.
 

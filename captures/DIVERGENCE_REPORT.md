@@ -64,9 +64,9 @@ All 24 profiles probed returned HTTP 200 from the oracle. Columns: JA3 hash, JA4
 | ALPN | `h2`, `http/1.1` |
 | Signature algorithms (Chrome/Edge) | `ecdsa_secp256r1_sha256, rsa_pss_rsae_sha256, rsa_pkcs1_sha256, edsa_secp384r1_sha384, rsa_pss_rsae_sha384, rsa_pkcs1_sha384, rsa_pss_rsae_sha512, rsa_pkcs1_sha512` |
 | Signature algorithms (Firefox) | adds `ecdsa_secp521r1_sha512, ecdsa_sha1, rsa_pkcs1_sha1` |
-| EC point formats | `[0]` (uncompressed) — all profiles |
-| HEADER_TABLE_SIZE | 65536 — all profiles |
-| ENABLE_PUSH | 0 — all profiles |
+| EC point formats | `[0]` (uncompressed), all profiles |
+| HEADER_TABLE_SIZE | 65536, all profiles |
+| ENABLE_PUSH | 0, all profiles |
 | INITIAL_WINDOW_SIZE (Chrome/Edge) | 6291456 |
 | INITIAL_WINDOW_SIZE (Firefox) | 131072 |
 | INITIAL_WINDOW_SIZE (Safari) | 4194304 (v17) / 2097152 (v18+) |
@@ -95,7 +95,7 @@ At probe time, the golden-comparison test (Category 14) exercised only two profi
 | GREASE | **none** | **always present** (ciphers + extensions) |
 | `client_random` | sequential (`00010203…` / `80818283…`) | cryptographically random |
 | Extensions | **4** (`server_name, supported_groups, ec_point_formats, ALPN`) | **15–18** |
-| JA3 hash | `853b03398669dbeffb6116ecd6e6beb6` (both chrome AND firefox!) | profile-specific (see matrix) |
+| JA3 hash | `853b03398669dbeffb6116ecd6e6beb6` (both chrome and Firefox) | profile-specific (see matrix) |
 | HTTP/2 SETTINGS | 2 settings: `MAX_CONCURRENT_STREAMS=100, INITIAL_WINDOW_SIZE=65536` | browser-family-specific (§3.3) |
 
 The two stubs differ **only** in `client_random` (masked), so they produce the **same** JA3 hash, a dead giveaway they are test fixtures, not captures.
@@ -272,7 +272,7 @@ Concrete capture scenarios to add (all are curl_cffi-available targets):
 | 3 | **safari-17 / safari-18 golden** | Safari with padding extension, weight=255 (v17), `NO_RFC7540_PRIORITIES`, `ENABLE_CONNECT_PROTOCOL`. |
 | 4 | **edge-99 / edge-101 golden** | Edge-specific: `MAX_CONCURRENT_STREAMS=1000` + HEADER_TABLE_SIZE together, `padding`, `17513`. |
 | 5 | **PEETPRINT comparison test** | Extend golden comparison to the full `peetprint` string (ordering-aware) rather than raw bytes alone. The oracle exposes it for every connection. |
-| 6 | **JA3/JA4 conformance test** | Assert our `computeJa3`/`computeJa4` outputs match the oracle's reported `ja3_hash`/`ja4` for each profile — validates the parsing path independently of byte generation. |
+| 6 | **JA3/JA4 conformance test** | Assert our `computeJa3`/`computeJa4` outputs match the oracle's reported `ja3_hash`/`ja4` for each profile, validates the parsing path independently of byte generation. |
 | 7 | **HTTP/2 SETTINGS frame test** | Assert the first SETTINGS frame bytes (reconstructable from the profile) match the oracle's `sent_frames[SETTINGS]` for each browser family. |
 | 8 | **Pseudo-header ordering test** | Assert `:method/:scheme/:authority/:path` order matches browser family (Chrome vs Firefox vs Safari differ). |
 | 9 | **Priority framing test** | Assert HEADERS-frame priority `weight/depends_on/exclusive` matches family (Chrome `exclusive=1`, others `0`; Safari v17 `weight=255`). |
@@ -287,7 +287,7 @@ Three new profiles were captured from real curl_cffi connections (via transparen
 | Profile | client_hello.bin | settings.bin | Validation |
 |---|---|---|---|
 | `chrome-131` | 1753 bytes | 33 bytes (4 settings) | Real curl_cffi bytes; JA3 non-deterministic (see §4.1); extension block masked as `grease` |
-| `firefox-133` | 1797 bytes | 33 bytes (4 settings) | **Byte-perfect JA3 match** to oracle (`2d692a4485ca2f5f2b10ecb2d2909ad3`) — confirms capture authenticity |
+| `firefox-133` | 1797 bytes | 33 bytes (4 settings) | **Byte-perfect JA3 match** to oracle (`2d692a4485ca2f5f2b10ecb2d2909ad3`), confirms capture authenticity |
 | `safari-17` | 517 bytes | 27 bytes (3 settings) | GREASE-stripped JA3 matches oracle (`773906b0efdefa24a7f2b8eb6985bf37`) |
 
 Each directory also contains:
