@@ -40,7 +40,6 @@ A parallel copy of the same tree exists under `browsercore/browsercore/testing/c
 ---
 
 ## 4. Unsupported claims / data quality issues
-
 All four findings below describe the searched tree at review time.
 
 | Issue | Severity | Detail |
