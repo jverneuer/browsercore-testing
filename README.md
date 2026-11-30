@@ -30,8 +30,9 @@ console.log(result.pass); // true
 
 Verify that the protocol stacks produce byte-identical output to their pinned
 browser profiles (RFC compliance) and measure their performance (benchmarking).
-Depends on every other `@browsercore/*` package but is NOT required by them.
-It's purely a test/QA tool.
+Depends on the protocol packages of the stack: contracts, transport, tls,
+crypto, compression, cookies, http1, http2, profiles and fetch. Nothing depends
+on it. It's purely a test/QA tool.
 
 ## What it does
 
@@ -239,14 +240,20 @@ const akamai = buildAkamaiFingerprint({
 
 ```
 @browsercore/testing
-  └─ @browsercore/fetch  @browsercore/http2  @browsercore/http1  @browsercore/cookies
-        └─ @browsercore/profiles  @browsercore/tls  @browsercore/crypto
-              └─ @browsercore/transport
-                    └─ node:net / node:crypto
+  ├─ @browsercore/compression
+  ├─ @browsercore/contracts
+  ├─ @browsercore/cookies
+  ├─ @browsercore/crypto
+  ├─ @browsercore/fetch
+  ├─ @browsercore/http1
+  ├─ @browsercore/http2
+  ├─ @browsercore/profiles
+  ├─ @browsercore/tls
+  └─ @browsercore/transport
 ```
 
-`@browsercore/testing` sits at the very top: it depends on everything and nothing
-depends on it.
+`@browsercore/testing` sits at the very top: it depends on the ten packages
+listed and nothing depends on it.
 
 ## Stack versions
 
