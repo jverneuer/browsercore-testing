@@ -3,7 +3,7 @@
     "profile": "chrome-140",
     "protocol": "tls",
     "record": "client_hello",
-    "description": "Synthetic 96-byte ClientHello test fixture, not a capture: 2 cipher suites, no GREASE, sequential client_random (see captures/DIVERGENCE_REPORT.md §2.2 and captures/README.md Provenance). The client_random is masked during golden comparison (Cat 14); the file carries no ephemeral key.",
+    "description": "Synthetic 96-byte ClientHello test fixture, not a capture: 2 cipher suites, no GREASE, sequential client_random (see captures/README.md, Provenance). The client_random is masked during golden comparison (Cat 14); the file carries no ephemeral key.",
     "randomizedFields": [
         { "byteOffset": 12, "length": 32, "reason": "random" }
     ],
