@@ -13,7 +13,7 @@ browser**. What is actually on disk (file count and byte sizes verified):
 
 - `chrome-131/`, `firefox-133/`, `safari-17/`, recorded 2026-08-04 by the
   automated curl_cffi probe of the `tls.peet.ws` oracle (see
-  DIVERGENCE_REPORT.md and `_probe/`); TLS ClientHellos 1753 / 1797 / 517
+  `_probe/`); TLS ClientHellos 1753 / 1797 / 517
   bytes, HTTP/2 SETTINGS 33 / 33 / 27 bytes.
 - `chrome-140/http2/settings.bin`, regenerated in 0.2.9 from the chrome-131
   oracle ground truth; byte-identical to `chrome-131/http2/settings.bin`
@@ -22,7 +22,7 @@ browser**. What is actually on disk (file count and byte sizes verified):
   **synthetic test fixtures, not captures** (`source: "synthetic-fixture"`):
   96 bytes each with 2 cipher suites, no GREASE, and sequential
   `client_random` (`00010203…` / `80818283…`); they differ only in the masked
-  32-byte random (verified with `cmp -l`). See DIVERGENCE_REPORT.md §2.2.
+  32-byte random (verified with `cmp -l`).
 - `test-malformed/`, `test-no-extensions/`, `test-wrong-type/`, synthetic
   malformed inputs (5 / 52 / 9 bytes) driving the golden-comparison failure
   paths; fixtures, not captures (`source: "synthetic-fixture"`).

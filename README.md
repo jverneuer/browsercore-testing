@@ -82,9 +82,8 @@ Seven of the twelve `.meta.json` sidecars in `captures/` say
 chrome-140 and firefox-128 TLS ClientHello stubs plus the three `test-*`
 inputs). The chrome-131, firefox-133 and safari-17 ClientHello bins came from
 the curl_cffi scripts under `captures/_probe/`;
-[captures/DIVERGENCE_REPORT.md](captures/DIVERGENCE_REPORT.md) documents the
-capture method. See
-[captures/README.md](captures/README.md). This package
+[captures/README.md](captures/README.md) documents the
+capture method and the provenance of every file. This package
 also ships the harness that captures **real Chrome** instead: a local
 recording server on 127.0.0.1 (TLS 1.3 + HTTP/2, RSA-2048 throwaway
 certificate; ECDSA fails against real Chrome on current Node/OpenSSL)

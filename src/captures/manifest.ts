@@ -49,7 +49,7 @@ export const captures: readonly CaptureEntry[] = [
             record: "client_hello",
             description:
                 "Synthetic 96-byte ClientHello test fixture, not a capture: 2 cipher suites, " +
-                "no GREASE, sequential client_random (captures/DIVERGENCE_REPORT.md §2.2). " +
+                "no GREASE, sequential client_random (captures/README.md, Provenance). " +
                 "The client_random is masked during golden comparison; the file carries no " +
                 "ephemeral key.",
             randomizedFields: [
@@ -83,7 +83,7 @@ export const captures: readonly CaptureEntry[] = [
             record: "client_hello",
             description:
                 "Synthetic 96-byte ClientHello test fixture, not a capture: 2 cipher suites, " +
-                "no GREASE, sequential client_random (captures/DIVERGENCE_REPORT.md §2.2). " +
+                "no GREASE, sequential client_random (captures/README.md, Provenance). " +
                 "The client_random is masked during golden comparison; the file carries no " +
                 "ephemeral key.",
             randomizedFields: [
@@ -94,7 +94,7 @@ export const captures: readonly CaptureEntry[] = [
     ),
     // ── curl-impersonate wire captures (oracle-verified) ───────────────────
     // Recorded from curl-impersonate's chrome-131 / firefox-133 / safari-17
-    // profiles via the curl_cffi probe of tls.peet.ws (DIVERGENCE_REPORT.md);
+    // profiles via the curl_cffi probe of tls.peet.ws (captures/README.md, Provenance);
     // fingerprints verified against the tls.peet.ws/api/all oracle (reference
     // JSONs sit beside each capture). NOT recorded from a real browser.
     // Unlike the synthetic fixtures above, these are what golden comparisons

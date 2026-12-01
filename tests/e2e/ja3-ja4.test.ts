@@ -4,12 +4,12 @@
  * These tests fingerprint the *real* on-disk golden ClientHello captures and
  * assert the resulting JA3 digest and JA4 `t` part match the expected golden
  * hashes. The expected hashes below were recomputed independently from the
- * same `.bin` captures (verified against the tls.peet.ws oracle in
- * captures/DIVERGENCE_REPORT.md) and are pinned here so that any drift in the
+ * same `.bin` captures (verified against the tls.peet.ws oracle, see
+ * captures/README.md) and are pinned here so that any drift in the
  * fingerprint path — or silent replacement of a capture — fails the build.
  *
  * The chrome-140 / firefox-128 entries in the manifest are synthetic 96-byte
- * stubs (see DIVERGENCE_REPORT.md §TL;DR — they share JA3
+ * stubs (see captures/README.md, Provenance — they share JA3
  * `853b03398669dbeffb6116ecd6e6beb6`). They are NOT fingerprinted as profiles
  * here; a separate stub-guard block asserts they remain placeholders so that
  * replacing them with real wire data (the documented Phase 3 follow-up) fails

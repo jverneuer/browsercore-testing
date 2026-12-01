@@ -15,7 +15,7 @@
  * randomized region is a function of the parsed structure, not a constant.
  *
  * chrome-140 / firefox-128 are synthetic 96-byte stubs (see
- * DIVERGENCE_REPORT.md) whose `.meta.json` declares synthetic offsets; they
+ * captures/README.md, Provenance) whose `.meta.json` declares synthetic offsets; they
  * are intentionally excluded here and covered by the stub-guard in
  * ja3-ja4.test.ts. Only the real-wire captures (517–1797 bytes) are exercised.
  */
