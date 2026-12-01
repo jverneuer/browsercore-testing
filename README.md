@@ -277,7 +277,7 @@ apply unchanged.
 | `@browsercore/http2` | 0.3.0 |
 | `@browsercore/profiles` | 0.2.8 |
 | `@browsercore/cookies` | 0.2.4 |
-| `@browsercore/compression` | 0.2.4 |
+| `@browsercore/compression` | 0.2.3 |
 | `@browsercore/fetch` | 0.5.1 |
 
 ## Contributing
