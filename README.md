@@ -65,8 +65,12 @@ In short:
   curl-impersonate / curl_cffi against the `tls.peet.ws` oracle. Wire captures
   exist for chrome-131, firefox-133, and safari-17, and we compare our generated
   TLS ClientHellos, HTTP/2 SETTINGS/HEADERS frames, etc. against them.
-  None was recorded from a real browser; the chrome-140 and firefox-128
-  TLS ClientHello bins are synthetic 96-byte test fixtures (see
+  `captures/chrome-158/tls/client_hello.bin` is the **first real-browser
+  capture** — headless Chrome 158.0.8127.91 on macOS arm64 — and its JA4 equality
+  proof (`computeJa4(built) === computeJa4(captured)`, asserted in
+  `tests/e2e/chrome158-capture.test.ts`) pins that the stack emits what Chrome
+  158 emits. The chrome-140 and firefox-128 TLS ClientHello bins remain
+  synthetic 96-byte test fixtures (see
   [captures/README.md](captures/README.md)). Safari 18, Edge 140, and Firefox
   135 captures are not in this tree.
 - **RFC compliance**: run focused test suites for TLS 1.3 (RFC 8446), HTTP/2
@@ -75,12 +79,28 @@ In short:
 - **Benchmarking**: measure ClientHello fingerprint and golden-comparison
   latency at p50/p95/p99.
 
+The reference `nodeCryptoProvider` double implements the four optional TLS 1.2
+primitives (`aesCbcEncrypt`, `aesCbcDecrypt`, `hmacSha1`, `rsaEncryptPkcs1`),
+so it keeps mirroring browsersmith's production `NodeCryptoProvider`;
+`tests/node-crypto-provider-tls12.test.ts` pins them against NIST SP 800-38A
+F.2.1/F.2.2/F.2.5/F.2.6, RFC 2202 cases 1, 2 and 6, an RSA round trip and the
+PKCS#1 v1.5 size limit. That same test file pins the ML-DSA fail-closed rule:
+`verifySignature("mldsa44" | "mldsa65" | "mldsa87", …)` throws
+`UnsupportedSignatureSchemeError` because node:crypto has no ML-DSA, the
+documented behaviour of the stack (jverneuer/browsercore-tls#133).
+`tests/node-crypto-provider-tls12.test.ts` additionally asserts the negative
+cases — a partial CBC block, a wrong key/IV length, an over-long PKCS#1 input
+and a malformed RSA key all throw — so the double fails loudly rather than
+emitting padded, truncated or silently-misdecoded ciphertext.
+
 ## Real-Chrome capture harness
 
-Seven of the twelve `.meta.json` sidecars in `captures/` say
-`source: "curl-impersonate"`; the other five say `"synthetic-fixture"` (the
+Seven of the thirteen `.meta.json` sidecars in `captures/` say
+`source: "curl-impersonate"`; five say `"synthetic-fixture"` (the
 chrome-140 and firefox-128 TLS ClientHello stubs plus the three `test-*`
-inputs). The chrome-131, firefox-133 and safari-17 ClientHello bins came from
+inputs); and one — `chrome-158/tls/client_hello.meta.json` — says
+`"real-browser"`, the first entry recorded from a real browser by the harness
+described below. The chrome-131, firefox-133 and safari-17 ClientHello bins came from
 the curl_cffi scripts under `captures/_probe/`;
 [captures/README.md](captures/README.md) documents the
 capture method and the provenance of every file. This package
@@ -269,16 +289,16 @@ apply unchanged.
 
 | Package | Version |
 | --- | --- |
-| `@browsercore/contracts` | 0.2.11 |
+| `@browsercore/contracts` | 0.2.14 |
 | `@browsercore/transport` | 0.2.14 |
 | `@browsercore/crypto` | 0.2.9 |
-| `@browsercore/tls` | 0.6.0 |
-| `@browsercore/http1` | 0.2.12 |
-| `@browsercore/http2` | 0.3.0 |
-| `@browsercore/profiles` | 0.2.8 |
+| `@browsercore/tls` | 0.6.5 |
+| `@browsercore/http1` | 0.2.14 |
+| `@browsercore/http2` | 0.3.1 |
+| `@browsercore/profiles` | 0.2.10 |
 | `@browsercore/cookies` | 0.2.4 |
-| `@browsercore/compression` | 0.2.3 |
-| `@browsercore/fetch` | 0.5.1 |
+| `@browsercore/compression` | 0.2.4 |
+| `@browsercore/fetch` | 0.5.3 |
 
 ## Contributing
 
