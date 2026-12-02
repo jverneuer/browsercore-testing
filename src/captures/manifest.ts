@@ -146,4 +146,47 @@ export const captures: readonly CaptureEntry[] = [
             createdAt: "2026-08-04T00:00:00Z",
         },
     ),
+    // ── the first real-browser capture ──────────────────────────────────────
+    // Recorded from headless Chrome 158.0.8127.91 (macOS arm64) against a
+    // local TLS sink on 2026-12-02; 1949-byte record-wrapped first flight of
+    // connection c10-5f66a1. Unlike every entry above, this is genuine
+    // browser traffic (source "real-browser", CaptureMeta allows it since
+    // 0.2.12). Chrome 110+ permutes the 17 non-GREASE extensions per
+    // connection, so this file is ONE of 39 distinct orders — compare parsed
+    // structure or JA4, never raw bytes against another order.
+    entry(
+        "chrome-158/tls/client_hello.bin",
+        {
+            source: "real-browser",
+            profile: id("chrome-158"),
+            protocol: "tls",
+            record: "client_hello",
+            description:
+                "REAL ClientHello captured from headless Google Chrome 158.0.8127.91 " +
+                "(--headless=new) on macOS arm64 on 2026-12-02 against a local TLS " +
+                "recording sink (connection c10-5f66a1 of 39). The FIRST real-browser " +
+                "capture in this tree. Chrome 110+ randomizes extension order per " +
+                "connection: this file is ONE of 39 distinct orders, so byte comparison " +
+                "against a differently-ordered ClientHello is not a test — compare parsed " +
+                "structure or JA4 (t13d1517h2_8daaf6152771_cb7bf5808d99). Masks derived " +
+                "from the parsed structure; every GREASE-derived offset depends on this " +
+                "file's particular randomized order.",
+            randomizedFields: [
+                { byteOffset: 11, length: 32, reason: "random" },
+                { byteOffset: 44, length: 32, reason: "random" },
+                { byteOffset: 78, length: 2, reason: "grease" },
+                { byteOffset: 114, length: 4, reason: "grease" },
+                { byteOffset: 167, length: 2, reason: "grease" },
+                { byteOffset: 197, length: 2, reason: "grease" },
+                { byteOffset: 201, length: 1, reason: "ephemeral_key" },
+                { byteOffset: 206, length: 1216, reason: "ephemeral_key" },
+                { byteOffset: 1426, length: 32, reason: "ephemeral_key" },
+                { byteOffset: 1675, length: 2, reason: "grease" },
+                { byteOffset: 1687, length: 2, reason: "grease" },
+                { byteOffset: 1701, length: 218, reason: "grease" },
+                { byteOffset: 1944, length: 5, reason: "grease" },
+            ],
+            createdAt: "2026-12-02T15:47:07.935Z",
+        },
+    ),
 ];

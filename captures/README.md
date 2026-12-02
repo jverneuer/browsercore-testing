@@ -3,14 +3,23 @@
 Pre-recorded golden captures used by `@browsercore/testing` for serialization and
 packet-capture comparison (test categories 2, 3, 6, 14).
 
-## Provenance (verified 2026-11-28)
+## Provenance (verified 2026-12-02)
 
-All 12 `.meta.json` files in this tree carry a truthful per-file `source`
-(checked: 7 say `"curl-impersonate"`, 5 say `"synthetic-fixture"`). Everything
-here descends from curl-impersonate / curl_cffi runs or is a hand-authored
-fixture: **none of the content in this directory was recorded from a real
-browser**. What is actually on disk (file count and byte sizes verified):
+All 13 `.meta.json` files in this tree carry a truthful per-file `source`
+(checked: 7 say `"curl-impersonate"`, 5 say `"synthetic-fixture"`, 1 says
+`"real-browser"`). Everything here descends from curl-impersonate / curl_cffi
+runs, is a hand-authored fixture, or — for one entry — was recorded from a
+real browser. What is actually on disk (file count and byte sizes verified):
 
+- `chrome-158/tls/client_hello.bin`, the **first real-browser capture** in
+  this tree: the 1949-byte record-wrapped first flight of headless Google
+  Chrome 158.0.8127.91 (`--headless=new`) on macOS arm64, captured
+  2026-12-02 against a local TLS recording sink (connection `c10-5f66a1` of
+  39). Chrome 110+ randomizes the order of the 17 non-GREASE extensions on
+  every connection (all 39 captured orders are distinct), so this file is
+  ONE of 39 distinct orders: **byte comparison against a differently-ordered
+  ClientHello is not a test** — compare parsed structure or JA4
+  (`t13d1517h2_8daaf6152771_cb7bf5808d99`).
 - `chrome-131/`, `firefox-133/`, `safari-17/`, recorded 2026-08-04 by the
   automated curl_cffi probe of the `tls.peet.ws` oracle (see
   `_probe/`); TLS ClientHellos 1753 / 1797 / 517
@@ -60,6 +69,15 @@ curl-impersonate --chrome-131 -o captures/chrome-131/tls/client_hello.bin \
 # First HTTP/2 SETTINGS frame (capture the TLS-decrypted frames)
 curl-impersonate --chrome-131 ...
 ```
+
+The chrome-158 real-browser capture was made with the package's own real-Chrome
+harness (see "Real-Chrome capture harness" in the package README):
+`node tools/capture/capture-cli.mjs <chrome-binary> <output-dir>` drives
+headless Chrome against a local recording relay (`runCapture` /
+`startCaptureHarness` in `tools/capture/run-capture.ts`) and writes a
+`recording.jsonl`; the connection's record-wrapped first-flight ClientHello is
+then converted from hex to this `.bin` and its masks derived from the parsed
+structure. The harness records only — it never runs in CI.
 
 After regenerating a wire-capture `.bin`, update its sibling `.meta.json`
 (especially `randomizedFields` and `createdAt`), then re-run the

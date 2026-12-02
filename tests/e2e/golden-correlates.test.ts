@@ -17,7 +17,8 @@
  * chrome-140 / firefox-128 are synthetic 96-byte stubs (see
  * captures/README.md, Provenance) whose `.meta.json` declares synthetic offsets; they
  * are intentionally excluded here and covered by the stub-guard in
- * ja3-ja4.test.ts. Only the real-wire captures (517–1797 bytes) are exercised.
+ * ja3-ja4.test.ts. Only the real-wire captures (517–1949 bytes) are exercised,
+ * including the first real-browser capture (chrome-158).
  */
 
 import { describe, expect, it } from "vitest";
@@ -30,6 +31,7 @@ const REAL_TLS_CAPTURES: readonly string[] = [
     "chrome-131/tls/client_hello",
     "firefox-133/tls/client_hello",
     "safari-17/tls/client_hello",
+    "chrome-158/tls/client_hello",
 ] as const;
 
 describe("Golden correlates — self-match under randomized-field mask", () => {

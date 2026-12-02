@@ -92,4 +92,16 @@ describe("loadCaptures — lazy manifest loader (src/index.ts)", () => {
         expect(chromeTls!.meta.protocol).toBe("tls");
         expect(chromeTls!.bytes.length).toBeGreaterThan(0);
     });
+
+    it("registers the chrome-158 real-browser capture", async () => {
+        // The first source:"real-browser" entry: one 1949-byte ClientHello.
+        const entries = await loadCaptures();
+        const entry = entries.find((e) => e.path === "chrome-158/tls/client_hello.bin");
+        expect(entry).toBeDefined();
+        expect(entry!.meta.source).toBe("real-browser");
+        expect(entry!.meta.profile).toBe("chrome-158");
+        expect(entry!.meta.protocol).toBe("tls");
+        expect(entry!.meta.record).toBe("client_hello");
+        expect(entry!.bytes.length).toBe(1949);
+    });
 });

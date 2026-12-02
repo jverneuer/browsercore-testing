@@ -1,0 +1,23 @@
+{
+    "source": "real-browser",
+    "profile": "chrome-158",
+    "protocol": "tls",
+    "record": "client_hello",
+    "description": "REAL ClientHello recorded from headless Google Chrome 158.0.8127.91 (--headless=new) on macOS arm64 on 2026-12-02 against a local TLS recording sink on 127.0.0.1 (connection c10-5f66a1, one of 39 captured connections; 1949-byte record-wrapped first flight). This is the FIRST capture in this tree recorded from a real browser rather than curl-impersonate or a hand-authored fixture. IMPORTANT: Chrome 110+ randomizes the order of the 17 non-GREASE extensions per connection (all 39 captured orders are distinct), so this file is ONE of 39 distinct orders; byte comparison against a differently-ordered ClientHello is NOT a test — compare parsed structure or JA4. The masked ranges below were derived from the parsed structure: client_random and session_id (random), every GREASE slot (cipher suite, signature_algorithms value, key_share group and its 1-byte payload, supported_versions value, supported_groups value, and the leading/trailing GREASE extension type+length+body), the three key-share public values (ephemeral_key), and the whole ECH GREASE body (grease). The offsets of every GREASE-derived range depend on where this file's randomized order happens to place the surrounding extensions.",
+    "randomizedFields": [
+        { "byteOffset": 11, "length": 32, "reason": "random" },
+        { "byteOffset": 44, "length": 32, "reason": "random" },
+        { "byteOffset": 78, "length": 2, "reason": "grease" },
+        { "byteOffset": 114, "length": 4, "reason": "grease" },
+        { "byteOffset": 167, "length": 2, "reason": "grease" },
+        { "byteOffset": 197, "length": 2, "reason": "grease" },
+        { "byteOffset": 201, "length": 1, "reason": "ephemeral_key" },
+        { "byteOffset": 206, "length": 1216, "reason": "ephemeral_key" },
+        { "byteOffset": 1426, "length": 32, "reason": "ephemeral_key" },
+        { "byteOffset": 1675, "length": 2, "reason": "grease" },
+        { "byteOffset": 1687, "length": 2, "reason": "grease" },
+        { "byteOffset": 1701, "length": 218, "reason": "grease" },
+        { "byteOffset": 1944, "length": 5, "reason": "grease" }
+    ],
+    "createdAt": "2026-12-02T15:47:07.935Z"
+}
