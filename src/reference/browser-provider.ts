@@ -39,9 +39,12 @@ export class RealBrowserCaptureProvider implements ReferenceProvider {
     }
 
     availableProfiles(): ProfileId[] {
-        // Discovery is driven by the captures manifest (captures/manifest.ts).
+        // Discovery is driven by the captures manifest (captures/manifest.ts):
+        // one entry per registered profile (chrome-140 and firefox-128 are
+        // synthetic fixtures; chrome-158 is the first real-browser capture).
         return [
             "chrome-140" as ProfileId,
+            "chrome-158" as ProfileId,
             "firefox-128" as ProfileId,
         ];
     }

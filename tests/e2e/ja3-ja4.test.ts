@@ -21,16 +21,23 @@ import { loadGolden } from "../../src/golden/golden.js";
 import { computeJa3, computeJa4 } from "../../src/fingerprint/index.js";
 import type { CaptureId } from "../../src/types.js";
 
-/** Expected JA3 + JA4 `t` part, recomputed from the real on-disk captures. */
+/** Expected JA3 + JA4, recomputed from the real on-disk captures. */
 interface GoldenFingerprint {
     readonly ja3: string;
     readonly ja4a: string;
+    /** Full `JA4_a_JA4_b_JA4_c` tag; pinned where the capture has one. */
+    readonly ja4?: string;
 }
 
 /**
  * Real-wire golden captures. The chrome-131 / firefox-133 / safari-17
  * ClientHellos were captured via the transparent SOCKS5-relay method
  * (captures/_probe/) and are 517–1797 bytes with GREASE + randomized fields.
+ * chrome-158 is the first real-browser capture (headless Chrome
+ * 158.0.8127.91, 1949-byte record-wrapped flight); its extension order is
+ * randomized per connection, so its JA3 pins THIS file's particular order
+ * while its JA4 (order-invariant) is the cross-connection fingerprint — all
+ * 39 captured orders give the same JA4.
  */
 const REAL_GOLDEN: Readonly<Record<string, GoldenFingerprint>> = {
     "chrome-131/tls/client_hello": {
@@ -44,6 +51,14 @@ const REAL_GOLDEN: Readonly<Record<string, GoldenFingerprint>> = {
     "safari-17/tls/client_hello": {
         ja3: "47032e00991c3937653c717e87ee499c",
         ja4a: "t13d2014h2",
+    },
+    "chrome-158/tls/client_hello": {
+        // Computed with this package's own computeJa3 / computeJa4 over
+        // captures/chrome-158/tls/client_hello.bin (verified against
+        // @browsercore/testing@0.2.20 over all 39 handoff records: identical).
+        ja3: "cbf9af4e1bc53e5066ae20fc894e794a",
+        ja4a: "t13d1517h2",
+        ja4: "t13d1517h2_8daaf6152771_cb7bf5808d99",
     },
 } as const;
 
@@ -81,11 +96,14 @@ describe("T8 — JA4 t part matches golden (real captures)", () => {
             const capture = loadGolden(id);
 
             const ja4 = computeJa4(capture.bytes);
-            // Structural: four "_" -separated segments.
+            // Structural: three "_" -separated segments (the canonical tag).
             expect(ja4.split("_")).toHaveLength(3);
 
             const tag = ja4TagToTag(ja4);
             expect(tag).toBe(expected.ja4a);
+            if (expected.ja4 !== undefined) {
+                expect(ja4).toBe(expected.ja4);
+            }
         });
     }
 });
