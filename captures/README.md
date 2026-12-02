@@ -74,7 +74,7 @@ The chrome-158 real-browser capture was made with the package's own real-Chrome
 harness (see "Real-Chrome capture harness" in the package README):
 `node tools/capture/capture-cli.mjs <chrome-binary> <output-dir>` drives
 headless Chrome against a local recording relay (`runCapture` /
-`startCaptureHarness` in `tools/capture/run-capture.js`) and writes a
+`startCaptureHarness` in `tools/capture/run-capture.ts`) and writes a
 `recording.jsonl`; the connection's record-wrapped first-flight ClientHello is
 then converted from hex to this `.bin` and its masks derived from the parsed
 structure. The harness records only — it never runs in CI.

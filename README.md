@@ -86,8 +86,11 @@ so it keeps mirroring browsersmith's production `NodeCryptoProvider`;
 F.2.1/F.2.2/F.2.5/F.2.6, RFC 2202 cases 1, 2 and 6, an RSA round trip and the
 PKCS#1 v1.5 size limit. That same test file pins the ML-DSA fail-closed rule:
 `verifySignature("mldsa44" | "mldsa65" | "mldsa87", …)` throws
-`UnsupportedSignatureSchemeError` because node:crypto has no ML-DSA, the
-documented behaviour of the stack (jverneuer/browsercore-tls#133).
+`UnsupportedSignatureSchemeError` — the documented behaviour of the stack:
+no `CryptoProvider` of this stack verifies ML-DSA (jverneuer/browsercore-tls#133;
+the missing backend is tracked in jverneuer/browsercore-crypto#74). node:crypto
+on Node 26 can generate and verify ML-DSA keys, so the fail-closed rule is a
+stack decision, not a platform limit.
 `tests/node-crypto-provider-tls12.test.ts` additionally asserts the negative
 cases — a partial CBC block, a wrong key/IV length, an over-long PKCS#1 input
 and a malformed RSA key all throw — so the double fails loudly rather than
@@ -125,7 +128,7 @@ node tools/capture/capture-cli.mjs <chrome-binary> <output-dir>
 ```
 
 or import `runCapture` / `startCaptureHarness` from
-`tools/capture/run-capture.js` (tool import path, not part of the public
+`tools/capture/run-capture.ts` (tool import path, not part of the public
 package API). Requirements and limits:
 
 - **A local Chrome binary is required** for a real capture; the harness is

@@ -11,7 +11,7 @@
  *   1. STRUCTURE. `parseClientHelloStructure` on the `.bin` yields the facts
  *      the handoff decoded (`tls-clienthello.json`): 19 extensions of which 2
  *      are GREASE, `trust_anchors` (0xca34) kept as an opaque 186-byte body,
- *      the signature_algorithms list with the three ML-DSA/PSS codes after its
+ *      the signature_algorithms list with the three ML-DSA codes (mldsa44/65/87) after its
  *      GREASE head, the X25519MLKEM768 + x25519 key shares, and
  *      supported_versions = GREASE | TLS 1.3 | TLS 1.2.
  *
@@ -221,7 +221,8 @@ describe("chrome-158 real-browser capture — parsed structure", () => {
         const algorithms = sigAlgs!.payload.algorithms;
         expect(algorithms).toHaveLength(12);
         expect(isGreaseValue(algorithms[0]!)).toBe(true);
-        // rsa_pss_pss_sha256/384/512 — the three codes Chrome 158 adds.
+        // mldsa44/65/87 (ML-DSA, FIPS 204; draft-ietf-tls-mldsa-06 Table 1) —
+        // the three codes Chrome 158 adds. NOT rsa_pss_pss_* (0x0809-0x080b).
         expect(algorithms.slice(1, 4)).toEqual([0x0904, 0x0905, 0x0906]);
         expect(algorithms.slice(4)).toEqual([
             0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601,

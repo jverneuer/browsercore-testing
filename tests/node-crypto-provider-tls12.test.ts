@@ -166,9 +166,10 @@ describe("nodeCryptoProvider — rsaEncryptPkcs1", () => {
 });
 
 describe("nodeCryptoProvider — ML-DSA schemes fail closed", () => {
-    // node:crypto has no ML-DSA support, so a profile offering mldsa44/65/87
-    // (chrome-158 does) must be rejected rather than guessed at. This is the
-    // documented behaviour of the stack (jverneuer/browsercore-tls#133).
+    // No CryptoProvider of this stack verifies ML-DSA (node:crypto on Node 26
+    // can, but the stack fails closed by design), so a profile offering
+    // mldsa44/65/87 (chrome-158 does) must be rejected rather than guessed at.
+    // This is the documented behaviour of the stack (jverneuer/browsercore-tls#133).
     it.each(["mldsa44", "mldsa65", "mldsa87"])(
         "verifySignature(%j, …) throws UnsupportedSignatureSchemeError",
         (scheme) => {
