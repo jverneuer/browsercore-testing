@@ -11,6 +11,10 @@
  * - Hashing via node:crypto (sha256, sha384)
  * - HKDF via node:crypto.hkdfSync
  * - HMAC via node:crypto.createHmac
+ * - TLS 1.2 CBC primitives: AES-128/256-CBC with padding switched off
+ *   (the TLS layer pads, RFC 5246 §6.2.3.2) and HMAC-SHA1
+ * - RSA PKCS#1 v1.5 public-key encryption via node:crypto.publicEncrypt
+ *   (the static-RSA TLS 1.2 suites, RFC 5246 §7.4.7.1)
  * - AEAD via node:crypto.createCipheriv/createDecipheriv (GCM, CCM, ChaCha20)
  * - X25519 via NobleX25519Backend (pure JS, no native binding)
  * - ML-KEM-768 via NobleMlKem768Backend (pure JS, FIPS 203 — added for the
@@ -34,8 +38,10 @@ import {
     createECDH,
     createHash,
     createHmac,
+    createPublicKey,
     createVerify,
     hkdfSync,
+    publicEncrypt,
     randomBytes,
     verify as nodeVerify,
 } from "node:crypto";
@@ -106,6 +112,37 @@ export const nodeCryptoProvider: CryptoProvider = {
 
     hmac(hash: HashId, key: Uint8Array, data: Uint8Array): Uint8Array {
         return new Uint8Array(createHmac(hashName(hash), toBuf(key)).update(toBuf(data)).digest());
+    },
+
+    // HMAC-SHA1 is the MAC of the TLS 1.2 CBC suites (RFC 5246 §6.2.3.1). It is
+    // a method of its own rather than routed through `hmac`: that method takes
+    // a HashId, and SHA-1 deliberately stays out of HashId, which selects the
+    // HKDF and PRF hash everywhere else.
+    hmacSha1(key: Uint8Array, data: Uint8Array): Uint8Array {
+        return new Uint8Array(createHmac("sha1", toBuf(key)).update(toBuf(data)).digest());
+    },
+
+    // Raw AES-CBC with no padding of its own: TLS 1.2 pads the plaintext
+    // before it gets here (RFC 5246 §6.2.3.2), so the cipher must not add
+    // PKCS#7 on top. The key length selects the AES variant, as for ECB.
+    aesCbcEncrypt(key: Uint8Array, iv: Uint8Array, plaintext: Uint8Array): Uint8Array {
+        const cipher = createCipheriv(
+            key.length === 16 ? "aes-128-cbc" : "aes-256-cbc",
+            toBuf(key),
+            toIv(iv),
+        );
+        cipher.setAutoPadding(false);
+        return new Uint8Array(Buffer.concat([cipher.update(toBuf(plaintext)), cipher.final()]));
+    },
+
+    aesCbcDecrypt(key: Uint8Array, iv: Uint8Array, ciphertext: Uint8Array): Uint8Array {
+        const decipher = createDecipheriv(
+            key.length === 16 ? "aes-128-cbc" : "aes-256-cbc",
+            toBuf(key),
+            toIv(iv),
+        );
+        decipher.setAutoPadding(false);
+        return new Uint8Array(Buffer.concat([decipher.update(toBuf(ciphertext)), decipher.final()]));
     },
 
     aes128GcmEncrypt(key: Uint8Array, nonce: Uint8Array, plaintext: Uint8Array, aad: Uint8Array): Uint8Array {
@@ -280,6 +317,17 @@ export const nodeCryptoProvider: CryptoProvider = {
         // accepted v1.5 signatures under rsa_pss_* names — a signature no
         // TLS 1.3 peer would ever send.
         return verifier.verify({ ...key, ...verifyOptions(recipe.rsaPadding) }, toBuf(signature));
+    },
+
+    // RSAES-PKCS1-v1_5 (RFC 8017 §7.2): a TLS 1.2 client encrypts the 48-byte
+    // pre-master secret with the server's RSA key for the static-RSA suites
+    // (RFC 5246 §7.4.7.1). node:crypto adds the random padding; `publicKey` is
+    // the certificate's DER SubjectPublicKeyInfo.
+    rsaEncryptPkcs1(publicKey: Uint8Array, plaintext: Uint8Array): Uint8Array {
+        const key = createPublicKey({ key: toBuf(publicKey), format: "der", type: "spki" });
+        return new Uint8Array(
+            publicEncrypt({ key, padding: cryptoConstants.RSA_PKCS1_PADDING }, toBuf(plaintext)),
+        );
     },
 
     aesEcbEncrypt(key: Uint8Array, block: Uint8Array): Uint8Array {
