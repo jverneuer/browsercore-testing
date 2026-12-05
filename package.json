@@ -1,6 +1,6 @@
 {
     "name": "@browsercore/testing",
-    "version": "0.2.23",
+    "version": "0.2.24",
     "description": "Protocol verification \u2014 RFC compliance tests, browser golden packet captures, integration tests, and benchmarking.",
     "repository": {
         "type": "git",
@@ -67,7 +67,7 @@
         "@browsercore/http1": "0.2.14",
         "@browsercore/http2": "0.3.1",
         "@browsercore/profiles": "0.2.10",
-        "@browsercore/tls": "0.6.6",
+        "@browsercore/tls": "0.6.8",
         "@browsercore/transport": "0.2.14"
     }
 }
